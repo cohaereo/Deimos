@@ -160,6 +160,10 @@ impl View {
 
         // TODO(cohae): Fairly sure this is the same as tptow_no_proj_w but for NDC instead of viewport space
         self.unk2a0 = ptow_no_proj_w * Self::VIEWSPACE_UNORM_TO_SNORM;
+
+        let mut flags = 0u32;
+        flags |= 0b10; // Enables (1 / depth) calculation
+        self.unk10 = Vec4::new(0.0, f32::from_bits(flags), 0.0, 0.0);
     }
 
     pub fn position(&self) -> Vec3 {
