@@ -28,6 +28,10 @@ include_icon!(PROXIMITY_DRONE, "proximity_drone.png");
 include_icon!(RADAR, "radar.png");
 include_icon!(FUSE, "fuse.png");
 include_icon!(CONVEYANCE_REQUEST, "conveyance_request.png");
+include_icon!(CRYO_COOLANT, "cryo_coolant.png");
+include_icon!(LOCK, "lock.png");
+include_icon!(SECURITY_CLEARANCE_MONITOR, "security_clearance_monitor.png");
+include_icon!(SCAN_TERMINAL, "scan_terminal.png");
 include_icon!(UNKNOWN, "unknown.png");
 
 pub fn from_name(name: &str) -> egui::ImageSource<'static> {
@@ -41,7 +45,11 @@ pub fn from_name(name: &str) -> egui::ImageSource<'static> {
         "goal" => GOAL,
         "tick" => TICK,
         "panel" => PANEL,
+        "scan_terminal" => SCAN_TERMINAL,
         "proximity_drone" => PROXIMITY_DRONE,
+        "cryo_coolant" => CRYO_COOLANT,
+        "lock" => LOCK,
+        "security_clearance_monitor" => SECURITY_CLEARANCE_MONITOR,
         "conveyance_request" => CONVEYANCE_REQUEST,
         "uesc_teleporter" => UESC_TELEPORTER,
         "vent" => VENT,

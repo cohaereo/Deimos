@@ -448,10 +448,16 @@ pub fn load_component(
                 "tick nest" => world.insert_one(entity, Icon("tick"))?,
                 "panel" => world.insert_one(entity, Icon("panel"))?,
                 "proximity drone" => world.insert_one(entity, Icon("proximity_drone"))?,
+                "security interface" => world.insert_one(entity, Icon("lock"))?,
+                "scan station" => world.insert_one(entity, Icon("scan_terminal"))?,
+                "security clearance monitor" => {
+                    world.insert_one(entity, Icon("security_clearance_monitor"))?;
+                }
                 "folio" | "trunk" | "high-end strongbox" | "crash cart" | "foot locker"
                 | "arms locker" | "core storage" | "coffer" | "bioprinter" | "cache duffel"
                 | "cache case" | "cache" | "uesc crate" | "munitions crate" | "medical cabinet"
-                | "tool cart" | "pinnacle strongbox" | "wall safe" | "strongbox" => {
+                | "tool cart" | "pinnacle strongbox" | "wall safe" | "strongbox"
+                | "resupply chest" | "resupply locker" => {
                     world.insert_one(entity, Icon("treasure_chest"))?;
                 }
                 _ => {}
@@ -488,6 +494,8 @@ pub fn load_component(
                 0x0EB57CAD => world.insert_one(entity, Icon("cryo_clearance_key"))?,
                 0x792d2837 => world.insert_one(entity, Icon("battery"))?,
                 0xFAD39BB3 => world.insert_one(entity, Icon("conveyance_request"))?,
+                4032075807 => world.insert_one(entity, Icon("cryo_coolant"))?,
+                1670810097 => world.insert_one(entity, Icon("cryo_coolant"))?,
                 _ => {}
             }
             world.insert_one(entity, item)?;

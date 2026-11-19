@@ -1369,10 +1369,8 @@ impl Scene {
         let mut gizmo_count = HashMap::<String, (Option<Icon>, usize)>::default();
 
         for (_entity, (icon, label)) in &mut self.world.query::<(Option<&Icon>, &Label)>() {
-            let label = label.0.replace("\n", " ");
-
             let count = gizmo_count
-                .entry(label)
+                .entry(label.0.clone())
                 .or_insert_with(|| (icon.cloned(), 0));
             count.1 += 1;
         }
@@ -1431,6 +1429,7 @@ impl Scene {
                 );
 
                 let text_base = rect.min + vec2(rect.height(), rect.height() / 2.0);
+                let label = label.replace("\n", " ");
                 ui.painter().text(
                     text_base + vec2(0.0, 2.0),
                     egui::Align2::LEFT_BOTTOM,
