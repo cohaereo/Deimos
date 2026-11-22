@@ -82,6 +82,8 @@ impl AssetManager {
         }
 
         let handle = UntypedHandle::new(tag);
+        // SAFETY: The type ID was checked above
+        let typed_handle = unsafe { handle.clone_as_typed_unchecked::<T>() };
         cache.insert(tag, (TypeId::of::<T>(), handle.clone()));
         drop(cache);
 
@@ -91,7 +93,7 @@ impl AssetManager {
 
         let request = LoadRequest {
             tag,
-            handle: handle.clone(),
+            handle,
             kind: T::ASSET_KIND,
         };
         let gpu = self.gpu.clone();
@@ -102,8 +104,7 @@ impl AssetManager {
             load_asset(request, asset_manager, &gpu, &num_loaded);
         });
 
-        // SAFETY: The type ID was checked above
-        Some(unsafe { handle.clone_as_typed_unchecked() })
+        Some(typed_handle)
     }
 
     /// Cull assets that are no longer referenced (ref count == 1, since the asset handle itself holds a reference)
