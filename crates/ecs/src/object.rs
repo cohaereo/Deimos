@@ -150,8 +150,7 @@ impl PermutationConfig {
     pub fn hash(&self) -> u64 {
         let mut hash = self.permutation_count as u64;
         hash = hash.wrapping_mul(0x9E3779B97F4A7C15).wrapping_add(
-            self
-                .permutation_index_override
+            self.permutation_index_override
                 .map_or(0x9E3779B9, |i| i as u64 + 1),
         );
         for (key, value) in &self.configuration {

@@ -359,18 +359,15 @@ pub fn node_visibility_test(
         return;
     };
 
-    let tested: HashSet<_> = view_nodes
-        .iter()
-        .map(|v| frame_packet.per_frame_nodes[v.frame_node].object)
-        .collect();
-
-    render_objects
-        .iter_mut()
-        .filter(|(key, _)| tested.contains(key))
-        .map(|(_, render_object)| render_object)
-        .collect::<Vec<_>>()
-        .into_par_iter()
-        .for_each(|render_object| render_object.renderer.visibility_test(visibility));
+    let mut tested = HashSet::with_capacity_and_hasher(view_nodes.len(), Default::default());
+    for view_node in view_nodes {
+        let object = frame_packet.per_frame_nodes[view_node.frame_node].object;
+        if tested.insert(object)
+            && let Some(render_object) = render_objects.get_mut(object)
+        {
+            render_object.renderer.visibility_test(visibility);
+        }
+    }
 }
 
 pub fn populate_submit_nodes(

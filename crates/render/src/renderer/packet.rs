@@ -11,11 +11,19 @@ pub struct FramePacket {
     allocator: bumpalo::Bump,
     pub per_frame_nodes: Vec<RenderPerFrameNode>,
     pub views: Vec<ViewPacket>,
+    view_count: usize,
 }
 
 impl FramePacket {
     pub fn reset(&mut self) {
-        self.views.clear();
+        for view in &mut self.views[..self.view_count] {
+            view.view_nodes.clear();
+            for block in view.submit_node_blocks.blocks_mut() {
+                block.clear();
+            }
+        }
+        self.views.truncate(self.view_count);
+        self.view_count = 0;
         self.per_frame_nodes.clear();
         self.allocator.reset();
     }
@@ -38,6 +46,7 @@ impl FramePacket {
     pub fn insert_view(&mut self, view_id: usize) {
         self.views.resize_with(view_id + 1, ViewPacket::default);
         self.views[view_id].id = view_id;
+        self.view_count = self.view_count.max(view_id + 1);
     }
 
     pub fn push_view_node<T: Pod>(
