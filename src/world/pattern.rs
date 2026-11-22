@@ -18,7 +18,8 @@ use deimos_data::{
     },
 };
 use deimos_ecs::{
-    Icon, Label, object::PermutationConfig, transform::Transform, world::map::ComponentLoadResult,
+    Icon, Label, ShadowmapMarker, object::PermutationConfig, transform::Transform,
+    world::map::ComponentLoadResult,
 };
 use deimos_render::{
     ecs::render_objects::{DynamicRenderObject, StaticRenderObject},
@@ -359,6 +360,7 @@ pub fn load_component(
                     bb,
                     // shadowmap,
                     Icon("light"),
+                    ShadowmapMarker,
                     // Label(format!("Deferred Light {}", data.light.taghash())),
                 ),
             )?;

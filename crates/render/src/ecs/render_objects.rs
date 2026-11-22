@@ -30,6 +30,8 @@ pub struct DynamicRenderObject {
     renderer: Arc<Renderer>,
     handle: RenderObjectHandle,
     pub permutation: usize,
+    pub cached_permutation: Option<usize>,
+    pub cached_config_hash: u64,
 }
 
 impl DynamicRenderObject {
@@ -38,6 +40,8 @@ impl DynamicRenderObject {
             renderer: renderer.clone(),
             handle: render_object,
             permutation: 0,
+            cached_permutation: None,
+            cached_config_hash: 0,
         }
     }
 

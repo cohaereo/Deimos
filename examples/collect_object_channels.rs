@@ -8,7 +8,6 @@ use anyhow::Context;
 use deimos_data::{
     hash::fnv1,
     pattern::{SComponent, SObjectChannelComponent},
-    tfx::features::dynamic::SDynamicModelComponent,
 };
 use tiger_parse::{PackageManagerExt, TigerReadable};
 use tiger_pkg::package_manager;
@@ -40,7 +39,7 @@ fn main() -> anyhow::Result<()> {
     let mut wordlist = BufReader::new(File::open("wordlist.txt")?);
     for line in wordlist.lines() {
         let line = line?;
-        let hash = fnv1(line.as_bytes());
+        let hash = fnv1(&line);
         if hashes.binary_search(&hash).is_ok() {
             println!("0x{:08X} => {}", hash, line);
         }

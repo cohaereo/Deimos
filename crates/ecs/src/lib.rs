@@ -24,3 +24,5 @@ pub struct TempAudioMarker;
 pub struct Icon(pub &'static str);
 #[derive(Clone)]
 pub struct Label(pub String);
+
+pub struct ShadowmapMarker;

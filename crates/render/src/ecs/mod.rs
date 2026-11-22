@@ -1,6 +1,12 @@
+use std::sync::Arc;
+
 use ahash::HashSet;
-use deimos_data::tfx::{FeatureRendererSubscription, geometry::AxisAlignedBBox};
+use deimos_data::{
+    hash::fnv1,
+    tfx::{FeatureRendererSubscription, geometry::AxisAlignedBBox},
+};
 use deimos_ecs::{
+    ShadowmapMarker,
     object::{ObjectChannels, PermutationConfig},
     transform::Transform,
     visibility::Visible,
@@ -33,8 +39,8 @@ pub fn s_update_object_channels(world: &hecs::World) {
         .iter()
     {
         object_channels.reset_usage_counters();
-        object_channels.set_by_name(
-            "interpolated_world_position",
+        object_channels.set_by_id(
+            fnv1("interpolated_world_position"),
             transform.map_or(Vec3::ZERO, |t| t.translation).extend(1.0),
         );
     }
@@ -91,8 +97,6 @@ pub fn s_extract_frame_packet(
         ..
     } = scene;
 
-    let mut render_objects = renderer.objects.write();
-
     frame_packet.insert_view(0);
     if sun_shadows {
         for (i, shadow_view) in main_view.shadow_views.iter_mut().enumerate() {
@@ -102,28 +106,30 @@ pub fn s_extract_frame_packet(
     }
 
     // Register shadow maps for shadowing lights that have not been rendered yet
-    let mut next_light_shadow_view_id = 1 + main_view.shadow_views.len();
     if renderer.asset_manager.is_idle() {
-        for (_entity, render_object) in world.query::<&DynamicRenderObject>().iter() {
-            let object = render_object.handle();
-
-            if shadow_views
+        let pending = {
+            let mut render_objects = renderer.objects.write();
+            world
+                .query::<(&DynamicRenderObject, &ShadowmapMarker)>()
                 .iter()
-                .any(|view| !view.rendered && view.object == object)
-            {
-                continue;
-            }
+                .filter_map(|(_, (render_object, _))| {
+                    let object = render_object.handle();
+                    if shadow_views
+                        .iter()
+                        .any(|view| !view.rendered && view.object == object)
+                    {
+                        return None;
+                    }
+                    let light_renderer = render_objects
+                        .get_mut(object)
+                        .and_then(|render_object| render_object.get_mut::<LightRenderer>())?;
+                    Some((object, light_renderer.pending_shadow_camera()?))
+                })
+                .collect::<Vec<_>>()
+        };
 
-            let Some(light_renderer) = render_objects
-                .get_mut(object)
-                .and_then(|render_object| render_object.get_mut::<LightRenderer>())
-            else {
-                continue;
-            };
-            let Some(shadow_camera) = light_renderer.pending_shadow_camera() else {
-                continue;
-            };
-
+        let mut next_light_shadow_view_id = 1 + main_view.shadow_views.len();
+        for (object, shadow_camera) in pending {
             let depth =
                 match DepthBuffer::new(&renderer.gpu, (SHADOWMAP_RESOLUTION, SHADOWMAP_RESOLUTION))
                 {
@@ -154,7 +160,8 @@ pub fn s_extract_frame_packet(
         }
     }
 
-    let views = [&main_view];
+    let mut render_objects = renderer.objects.write();
+
     let pending_shadow_views = shadow_views
         .iter()
         .filter(|view| !view.rendered)
@@ -164,17 +171,42 @@ pub fn s_extract_frame_packet(
         .query::<(&StaticRenderObject, Option<&AxisAlignedBBox>)>()
         .iter()
     {
-        if !features.is_subscribed(render_objects[static_render_object.handle()].feature_type) {
+        let Some(render_object) = render_objects.get(static_render_object.handle()) else {
+            continue;
+        };
+        if !features.is_subscribed(render_object.feature_type) {
             continue;
         }
 
         let bounds = bounds.map_or(AxisAlignedBBox::EVERYTHING, |b| *b);
+        let main_visible = visibility.is_visible(&bounds);
+        if !main_visible {
+            let mut shadow_hit = false;
+            if sun_shadows {
+                for v in main_view.shadow_views.iter() {
+                    if v.frustum.aabb_intersecting(&bounds) {
+                        shadow_hit = true;
+                        break;
+                    }
+                }
+            }
+            if !shadow_hit {
+                for v in &pending_shadow_views {
+                    if v.frustum.aabb_intersecting(&bounds) {
+                        shadow_hit = true;
+                        break;
+                    }
+                }
+            }
+            if !shadow_hit {
+                continue;
+            }
+        }
+
         let frame_node = frame_packet.push_frame_node::<()>(static_render_object.handle(), None);
 
-        for (view_id, _v) in views.iter().enumerate() {
-            if visibility.is_visible(&bounds) {
-                frame_packet.push_view_node::<()>(view_id, frame_node, None);
-            }
+        if main_visible {
+            frame_packet.push_view_node::<()>(0, frame_node, None);
         }
 
         if sun_shadows {
@@ -192,25 +224,72 @@ pub fn s_extract_frame_packet(
         }
     }
 
-    for (_entity, (transform, render_object, permutations, object_channels, visible)) in world
-        .query::<(
-            Option<&Transform>,
-            &DynamicRenderObject,
-            Option<&PermutationConfig>,
-            Option<&ObjectChannels>,
-            Option<&Visible>,
-        )>()
-        .iter()
+    for (_entity, (transform, render_object, permutations, object_channels, visible, bounds)) in
+        world
+            .query::<(
+                Option<&Transform>,
+                &mut DynamicRenderObject,
+                Option<&PermutationConfig>,
+                Option<&ObjectChannels>,
+                Option<&Visible>,
+                Option<&AxisAlignedBBox>,
+            )>()
+            .iter()
     {
-        if !features.is_subscribed(render_objects[render_object.handle()].feature_type) {
+        let Some(object) = render_objects.get(render_object.handle()) else {
+            continue;
+        };
+        if !features.is_subscribed(object.feature_type) {
+            continue;
+        }
+
+        let main_visible = visible.is_none_or(|v| v.0);
+        if !main_visible && !sun_shadows && pending_shadow_views.is_empty() {
             continue;
         }
 
         let transform = transform.copied().unwrap_or_default();
-        let permutation = if let Some(permutation) = permutations {
-            permutation
-                .calculate_permutation_index()
-                .unwrap_or(render_object.permutation)
+        let local_to_world = transform.local_to_world();
+        let world_bounds = bounds.map_or(AxisAlignedBBox::EVERYTHING, |b| {
+            b.transformed(local_to_world)
+        });
+
+        let mut sun_hit = false;
+        if sun_shadows {
+            for v in main_view.shadow_views.iter() {
+                if v.frustum.aabb_intersecting(&world_bounds) {
+                    sun_hit = true;
+                    break;
+                }
+            }
+        }
+        let mut pending_hit = false;
+        for v in &pending_shadow_views {
+            if v.frustum.aabb_intersecting(&world_bounds) {
+                pending_hit = true;
+                break;
+            }
+        }
+        if !main_visible && !sun_hit && !pending_hit {
+            continue;
+        }
+
+        let permutation = if let Some(permutation_config) = permutations {
+            let hash = permutation_config.hash();
+            if render_object.cached_permutation.is_some()
+                && render_object.cached_config_hash == hash
+            {
+                render_object
+                    .cached_permutation
+                    .unwrap_or(render_object.permutation)
+            } else {
+                let permutation = permutation_config
+                    .calculate_permutation_index()
+                    .unwrap_or(render_object.permutation);
+                render_object.cached_permutation = Some(permutation);
+                render_object.cached_config_hash = hash;
+                permutation
+            }
         } else {
             render_object.permutation
         };
@@ -223,8 +302,9 @@ pub fn s_extract_frame_packet(
             for channel in &object_channels.0 {
                 if let Some(target) = dynamic_model.channels.get_mut(&channel.name) {
                     target.value = channel.value;
-                    target.expression.clone_from(&channel.expression);
-                    target.usage.clone_from(&channel.usage);
+                    if !Arc::ptr_eq(&target.usage, &channel.usage) {
+                        target.usage = Arc::clone(&channel.usage);
+                    }
                 } else {
                     dynamic_model.channels.insert(channel.name, channel.clone());
                 }
@@ -234,19 +314,29 @@ pub fn s_extract_frame_packet(
         let frame_node = frame_packet.push_frame_node(
             render_object.handle(),
             Some(DynamicObjectData {
-                local_to_world: transform.local_to_world(),
+                local_to_world,
                 permutation,
                 cbuffer: ConstantBufferView { addr: 0, size: 0 },
                 _pad: 0,
             }),
         );
 
-        for (view_id, _v) in views.iter().enumerate() {
-            if !visible.is_none_or(|v| v.0) {
-                continue;
-            }
+        if main_visible {
+            frame_packet.push_view_node::<()>(0, frame_node, None);
+        }
 
-            frame_packet.push_view_node::<()>(view_id, frame_node, None);
+        if sun_shadows {
+            for v in main_view.shadow_views.iter() {
+                if v.frustum.aabb_intersecting(&world_bounds) {
+                    frame_packet.push_view_node::<()>(v.id, frame_node, None);
+                }
+            }
+        }
+
+        for v in &pending_shadow_views {
+            if v.frustum.aabb_intersecting(&world_bounds) {
+                frame_packet.push_view_node::<()>(v.id, frame_node, None);
+            }
         }
     }
 }
