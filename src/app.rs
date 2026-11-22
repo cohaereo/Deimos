@@ -263,9 +263,14 @@ impl App {
         if let Err(e) = self.gpu.set_vsync(config.vsync) {
             error!("Failed to apply vsync setting: {e:?}");
         }
-        if config.framelimiter_enabled {
-            let target_frame_delta = 1.0 / config.framerate_limit as f32;
-            while self.last_frame_time.elapsed().as_secs_f32() < target_frame_delta {
+        if config.framelimiter_enabled && config.framerate_limit > 0 {
+            let target = std::time::Duration::from_secs_f32(1.0 / config.framerate_limit as f32);
+            if let Some(remaining) = target.checked_sub(self.last_frame_time.elapsed())
+                && let Some(sleep) = remaining.checked_sub(std::time::Duration::from_micros(200))
+            {
+                std::thread::sleep(sleep);
+            }
+            while self.last_frame_time.elapsed() < target {
                 std::hint::spin_loop();
             }
         }
