@@ -12,11 +12,13 @@ pub mod scene;
 pub mod shadow_mask;
 pub mod ssr;
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicU32};
 
 use deimos_data::tfx::PrimitiveType;
+use lazy_static::lazy_static;
 use parking_lot::RwLock;
 use slotmap::SlotMap;
+use tiger_pkg::TagHash;
 
 use crate::{
     asset::AssetManager,
@@ -32,6 +34,14 @@ use crate::{
     },
     util::thread_cell::ThreadMutCell,
 };
+
+lazy_static! {
+    static ref NEXT_BUILTIN_SHADER_ID: AtomicU32 = AtomicU32::new(0x87000000);
+}
+
+pub fn next_builtin_shader_handle() -> TagHash {
+    TagHash(NEXT_BUILTIN_SHADER_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
 
 pub struct Renderer {
     pub gpu: Arc<Gpu>,

@@ -5,6 +5,7 @@ use ash::vk;
 use bytemuck::{Pod, Zeroable};
 use deimos_data::tfx::{FixedFunctionState, PrimitiveType, ShaderStage};
 use glam::{Mat4, Vec4};
+use lazy_static::lazy_static;
 use tiger_pkg::TagHash;
 
 use crate::{
@@ -12,11 +13,13 @@ use crate::{
         Gpu,
         command_list::{CommandList, ConstantBufferView},
     },
-    renderer::{Renderer, fullscreen_pass::FullscreenPass},
+    renderer::{Renderer, fullscreen_pass::FullscreenPass, next_builtin_shader_handle},
 };
 
-const VERTEX_SHADER: TagHash = TagHash(0x87000007);
-const PIXEL_SHADER: TagHash = TagHash(0x87000008);
+lazy_static! {
+    static ref VERTEX_SHADER: TagHash = next_builtin_shader_handle();
+    static ref PIXEL_SHADER: TagHash = next_builtin_shader_handle();
+}
 
 const VERTEX_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/generate_shadow_mask.vs.dxil");
 const PIXEL_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/generate_shadow_mask.ps.dxil");
@@ -54,8 +57,8 @@ impl ShadowMaskRenderer {
         Ok(Self {
             pass: FullscreenPass::new(
                 gpu,
-                VERTEX_SHADER,
-                PIXEL_SHADER,
+                *VERTEX_SHADER,
+                *PIXEL_SHADER,
                 VERTEX_BYTECODE,
                 PIXEL_BYTECODE,
             )?,

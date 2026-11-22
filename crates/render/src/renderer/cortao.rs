@@ -5,6 +5,7 @@ use ash::vk;
 use bytemuck::{Pod, Zeroable};
 use deimos_data::tfx::{FixedFunctionState, ShaderStage};
 use glam::{Mat4, Vec4};
+use lazy_static::lazy_static;
 use tiger_pkg::TagHash;
 
 use crate::{
@@ -18,17 +19,18 @@ use crate::{
         command_list::{CommandList, ConstantBufferView},
         pipeline_cache::TechniqueLayout,
     },
-    renderer::fullscreen_pass::FullscreenPass,
+    renderer::{fullscreen_pass::FullscreenPass, next_builtin_shader_handle},
     tfx::technique::Technique,
 };
 
-// TODO(cohae): Use a const/lazy auto-incrementing taghash for this instead of hardcoded handles
-const PREPASS_SHADER: TagHash = TagHash(0x87000010);
-const MAIN_SHADER: TagHash = TagHash(0x87000011);
-const FILTER_SHADER: TagHash = TagHash(0x87000012);
-const APPLY_VERTEX_SHADER: TagHash = TagHash(0x87000013);
-const APPLY_PIXEL_SHADER: TagHash = TagHash(0x87000014);
-const TEMPORAL_SHADER: TagHash = TagHash(0x87000015);
+lazy_static! {
+    static ref PREPASS_SHADER: TagHash = next_builtin_shader_handle();
+    static ref MAIN_SHADER: TagHash = next_builtin_shader_handle();
+    static ref FILTER_SHADER: TagHash = next_builtin_shader_handle();
+    static ref APPLY_VERTEX_SHADER: TagHash = next_builtin_shader_handle();
+    static ref APPLY_PIXEL_SHADER: TagHash = next_builtin_shader_handle();
+    static ref TEMPORAL_SHADER: TagHash = next_builtin_shader_handle();
+}
 
 const PREPASS_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/cortao_prepass.cs.dxil");
 const MAIN_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/cortao_main.cs.dxil");
@@ -307,22 +309,22 @@ pub struct CortaoRenderer {
 impl CortaoRenderer {
     pub fn new(gpu: &Arc<Gpu>, resolution: (u32, u32)) -> anyhow::Result<Self> {
         let mut cache = gpu.pipeline_cache.write();
-        cache.register_builtin_shader_module(PREPASS_SHADER, PREPASS_BYTECODE);
-        cache.register_builtin_shader_module(MAIN_SHADER, MAIN_BYTECODE);
-        cache.register_builtin_shader_module(FILTER_SHADER, FILTER_BYTECODE);
-        cache.register_builtin_shader_module(TEMPORAL_SHADER, TEMPORAL_BYTECODE);
-        cache.register_builtin_shader_module(APPLY_VERTEX_SHADER, APPLY_VERTEX_BYTECODE);
-        cache.register_builtin_shader_module(APPLY_PIXEL_SHADER, APPLY_PIXEL_BYTECODE);
+        cache.register_builtin_shader_module(*PREPASS_SHADER, PREPASS_BYTECODE);
+        cache.register_builtin_shader_module(*MAIN_SHADER, MAIN_BYTECODE);
+        cache.register_builtin_shader_module(*FILTER_SHADER, FILTER_BYTECODE);
+        cache.register_builtin_shader_module(*TEMPORAL_SHADER, TEMPORAL_BYTECODE);
+        cache.register_builtin_shader_module(*APPLY_VERTEX_SHADER, APPLY_VERTEX_BYTECODE);
+        cache.register_builtin_shader_module(*APPLY_PIXEL_SHADER, APPLY_PIXEL_BYTECODE);
         drop(cache);
 
-        let prepass = CortaoPass::new(gpu, PREPASS_SHADER)?;
-        let main = CortaoPass::new(gpu, MAIN_SHADER)?;
-        let filter = CortaoPass::new(gpu, FILTER_SHADER)?;
-        let temporal = CortaoPass::new(gpu, TEMPORAL_SHADER)?;
+        let prepass = CortaoPass::new(gpu, *PREPASS_SHADER)?;
+        let main = CortaoPass::new(gpu, *MAIN_SHADER)?;
+        let filter = CortaoPass::new(gpu, *FILTER_SHADER)?;
+        let temporal = CortaoPass::new(gpu, *TEMPORAL_SHADER)?;
         let apply = FullscreenPass::new(
             gpu,
-            APPLY_VERTEX_SHADER,
-            APPLY_PIXEL_SHADER,
+            *APPLY_VERTEX_SHADER,
+            *APPLY_PIXEL_SHADER,
             APPLY_VERTEX_BYTECODE,
             APPLY_PIXEL_BYTECODE,
         )?;

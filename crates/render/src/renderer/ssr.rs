@@ -5,6 +5,7 @@ use ash::vk;
 use bytemuck::{Pod, Zeroable};
 use deimos_data::tfx::{FixedFunctionState, ShaderStage};
 use glam::{Mat4, Vec4};
+use lazy_static::lazy_static;
 use smallvec::SmallVec;
 use tiger_pkg::TagHash;
 
@@ -14,11 +15,14 @@ use crate::{
         command_list::{CommandList, ConstantBufferView, DepthMode},
         pipeline_cache::{PipelineKey, ShaderInfo, TechniqueLayout},
     },
+    renderer::next_builtin_shader_handle,
     tfx::technique::Technique,
 };
 
-const SSR_VERTEX_SHADER: TagHash = TagHash(0x87000001);
-const SSR_PIXEL_SHADER: TagHash = TagHash(0x87000002);
+lazy_static! {
+    static ref SSR_VERTEX_SHADER: TagHash = next_builtin_shader_handle();
+    static ref SSR_PIXEL_SHADER: TagHash = next_builtin_shader_handle();
+}
 
 const SSR_VERTEX_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/ssr.vs.dxil");
 const SSR_PIXEL_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/ssr.ps.dxil");
@@ -99,19 +103,19 @@ impl SsrRenderer {
     pub fn new(gpu: &Arc<Gpu>, output_format: vk::Format) -> anyhow::Result<Self> {
         let (layout, vertex_shader, pixel_shader) = {
             let mut cache = gpu.pipeline_cache.write();
-            cache.register_builtin_shader_module(SSR_VERTEX_SHADER, SSR_VERTEX_BYTECODE);
-            cache.register_builtin_shader_module(SSR_PIXEL_SHADER, SSR_PIXEL_BYTECODE);
+            cache.register_builtin_shader_module(*SSR_VERTEX_SHADER, SSR_VERTEX_BYTECODE);
+            cache.register_builtin_shader_module(*SSR_PIXEL_SHADER, SSR_PIXEL_BYTECODE);
 
             (
-                cache.get_or_create_layout(SSR_VERTEX_SHADER, SSR_PIXEL_SHADER)?,
-                cache.get_or_load_bytecode(SSR_VERTEX_SHADER, ShaderStage::Vertex)?,
-                cache.get_or_load_bytecode(SSR_PIXEL_SHADER, ShaderStage::Pixel)?,
+                cache.get_or_create_layout(*SSR_VERTEX_SHADER, *SSR_PIXEL_SHADER)?,
+                cache.get_or_load_bytecode(*SSR_VERTEX_SHADER, ShaderStage::Vertex)?,
+                cache.get_or_load_bytecode(*SSR_PIXEL_SHADER, ShaderStage::Pixel)?,
             )
         };
 
         let key = PipelineKey {
-            vertex_shader: SSR_VERTEX_SHADER,
-            pixel_shader: SSR_PIXEL_SHADER,
+            vertex_shader: *SSR_VERTEX_SHADER,
+            pixel_shader: *SSR_PIXEL_SHADER,
             depth_mode: DepthMode::Reverse,
             fixed_function_state: FixedFunctionState::new(Some(0), Some(15), Some(1), Some(1)),
             topology: vk::PrimitiveTopology::TRIANGLE_STRIP,

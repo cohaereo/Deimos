@@ -2,17 +2,20 @@ use std::sync::Arc;
 
 use ash::vk;
 use deimos_data::tfx::{FixedFunctionState, PrimitiveType, ShaderStage};
+use lazy_static::lazy_static;
 use tiger_pkg::TagHash;
 
 use crate::{
     gpu::{Gpu, command_list::CommandList},
-    renderer::{Renderer, fullscreen_pass::FullscreenPass},
+    renderer::{Renderer, fullscreen_pass::FullscreenPass, next_builtin_shader_handle},
 };
 
-const BACKGROUND_VERTEX_SHADER: TagHash = TagHash(0x87000003);
-const BACKGROUND_PIXEL_SHADER: TagHash = TagHash(0x87000004);
-const LIGHTING_VERTEX_SHADER: TagHash = TagHash(0x87000005);
-const LIGHTING_PIXEL_SHADER: TagHash = TagHash(0x87000006);
+lazy_static! {
+    static ref BACKGROUND_VERTEX_SHADER: TagHash = next_builtin_shader_handle();
+    static ref BACKGROUND_PIXEL_SHADER: TagHash = next_builtin_shader_handle();
+    static ref LIGHTING_VERTEX_SHADER: TagHash = next_builtin_shader_handle();
+    static ref LIGHTING_PIXEL_SHADER: TagHash = next_builtin_shader_handle();
+}
 
 const BACKGROUND_VERTEX_BYTECODE: &[u8] =
     include_bytes!("../../builtin/shaders/apply_hdri_as_background.vs.dxil");
@@ -33,15 +36,15 @@ impl HdriRenderer {
         Ok(Self {
             background: FullscreenPass::new(
                 gpu,
-                BACKGROUND_VERTEX_SHADER,
-                BACKGROUND_PIXEL_SHADER,
+                *BACKGROUND_VERTEX_SHADER,
+                *BACKGROUND_PIXEL_SHADER,
                 BACKGROUND_VERTEX_BYTECODE,
                 BACKGROUND_PIXEL_BYTECODE,
             )?,
             lighting: FullscreenPass::new(
                 gpu,
-                LIGHTING_VERTEX_SHADER,
-                LIGHTING_PIXEL_SHADER,
+                *LIGHTING_VERTEX_SHADER,
+                *LIGHTING_PIXEL_SHADER,
                 LIGHTING_VERTEX_BYTECODE,
                 LIGHTING_PIXEL_BYTECODE,
             )?,

@@ -2,15 +2,18 @@ use std::sync::Arc;
 
 use ash::vk;
 use deimos_data::tfx::{FixedFunctionState, PrimitiveType, ShaderStage};
+use lazy_static::lazy_static;
 use tiger_pkg::TagHash;
 
 use crate::{
     gpu::{Gpu, command_list::CommandList},
-    renderer::{Renderer, fullscreen_pass::FullscreenPass},
+    renderer::{Renderer, fullscreen_pass::FullscreenPass, next_builtin_shader_handle},
 };
 
-const VERTEX_SHADER: TagHash = TagHash(0x87000009);
-const PIXEL_SHADER: TagHash = TagHash(0x8700000a);
+lazy_static! {
+    static ref VERTEX_SHADER: TagHash = next_builtin_shader_handle();
+    static ref PIXEL_SHADER: TagHash = next_builtin_shader_handle();
+}
 
 const VERTEX_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/overdraw.vs.dxil");
 const PIXEL_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/overdraw.ps.dxil");
@@ -39,8 +42,8 @@ impl OverdrawRenderer {
         Ok(Self {
             pass: FullscreenPass::new(
                 gpu,
-                VERTEX_SHADER,
-                PIXEL_SHADER,
+                *VERTEX_SHADER,
+                *PIXEL_SHADER,
                 VERTEX_BYTECODE,
                 PIXEL_BYTECODE,
             )?,
