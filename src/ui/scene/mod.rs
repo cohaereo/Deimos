@@ -404,45 +404,14 @@ impl Scene {
 
                     ui.separator();
 
-                    // ui.monospace(format!(
-                    //     "Buffers: {}",
-                    //     format_bytes(
-                    //         self.renderer
-                    //             .gpu
-                    //             .num_bytes_allocated_for_buffers
-                    //             .load(Ordering::Relaxed)
-                    //     )
-                    // ));
-
-                    // ui.monospace(format!(
-                    //     "Upload/Download Buffers: {}",
-                    //     format_bytes(
-                    //         self.renderer
-                    //             .gpu
-                    //             .num_bytes_allocated_for_transfer_buffers
-                    //             .load(Ordering::Relaxed)
-                    //     )
-                    // ));
-
-                    // ui.monospace(format!(
-                    //     "Render Targets: {}",
-                    //     format_bytes(
-                    //         self.renderer
-                    //             .gpu
-                    //             .num_bytes_allocated_for_render_targets
-                    //             .load(Ordering::Relaxed)
-                    //     )
-                    // ));
-
-                    // ui.monospace(format!(
-                    //     "Textures: {}",
-                    //     format_bytes(
-                    //         self.renderer
-                    //             .gpu
-                    //             .num_bytes_allocated_for_textures
-                    //             .load(Ordering::Relaxed)
-                    //     )
-                    // ));
+                    for alloc in memory_stats.allocations {
+                        ui.monospace(format!(
+                            "{:<18} {:>6}  {}",
+                            alloc.category.name(),
+                            alloc.count,
+                            format_bytes(alloc.bytes as usize)
+                        ));
+                    }
 
                     if !memory_stats.errors.is_empty() {
                         ui.separator();

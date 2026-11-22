@@ -2,7 +2,7 @@ use std::{ffi::CString, mem::ManuallyDrop, sync::Arc};
 
 use ash::vk;
 
-use crate::gpu::Gpu;
+use crate::gpu::{Gpu, alloc::AllocCategory};
 
 pub enum ResourceKind {
     Image(vk::Image),
@@ -13,6 +13,8 @@ pub struct Resource {
     pub(super) gpu: Arc<Gpu>,
     pub(super) kind: ResourceKind,
     pub(super) allocation: ManuallyDrop<gpu_allocator::vulkan::Allocation>,
+    pub(super) category: AllocCategory,
+    pub(super) size: u64,
 }
 
 impl Resource {
@@ -49,5 +51,7 @@ impl Drop for Resource {
                 ResourceKind::Buffer(buffer) => self.gpu.device.destroy_buffer(*buffer, None),
             }
         }
+
+        self.gpu.alloc_stats.unrecord(self.category, self.size);
     }
 }

@@ -130,7 +130,7 @@ impl ShadowCascade {
     pub fn new(gpu: &Arc<Gpu>) -> anyhow::Result<Self> {
         Ok(Self {
             id: 0,
-            depth: DepthBuffer::new(
+            depth: DepthBuffer::new_shadowmap(
                 gpu,
                 (
                     CascadeCalculator::SHADOW_MAP_RESOLUTION,

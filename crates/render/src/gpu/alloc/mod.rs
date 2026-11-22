@@ -5,7 +5,15 @@ pub mod image;
 pub mod staging;
 pub mod upload;
 
-use std::{ffi::CString, mem::ManuallyDrop, sync::Arc, time::Duration};
+use std::{
+    ffi::CString,
+    mem::ManuallyDrop,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use ash::vk;
 use gpu_allocator::{MemoryLocation, vulkan::AllocationCreateDesc};
@@ -19,12 +27,88 @@ use crate::gpu::{
     },
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AllocCategory {
+    VertexBuffer,
+    IndexBuffer,
+    Texture,
+    RenderTarget,
+    Shadowmap,
+    Miscellaneous,
+}
+
+impl AllocCategory {
+    pub const COUNT: usize = 6;
+
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::VertexBuffer,
+        Self::IndexBuffer,
+        Self::Texture,
+        Self::RenderTarget,
+        Self::Shadowmap,
+        Self::Miscellaneous,
+    ];
+
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::VertexBuffer => "Vertex buffers",
+            Self::IndexBuffer => "Index buffers",
+            Self::Texture => "Textures",
+            Self::RenderTarget => "Render targets",
+            Self::Shadowmap => "Shadowmaps",
+            Self::Miscellaneous => "Miscellaneous",
+        }
+    }
+}
+
+#[derive(Default)]
+struct AllocCounter {
+    count: AtomicUsize,
+    bytes: AtomicU64,
+}
+
+#[derive(Default)]
+pub struct AllocStats {
+    counters: [AllocCounter; AllocCategory::COUNT],
+}
+
+impl AllocStats {
+    fn record(&self, category: AllocCategory, bytes: u64) {
+        let counter = &self.counters[category as usize];
+        counter.count.fetch_add(1, Ordering::Relaxed);
+        counter.bytes.fetch_add(bytes, Ordering::Relaxed);
+    }
+
+    fn unrecord(&self, category: AllocCategory, bytes: u64) {
+        let counter = &self.counters[category as usize];
+        counter.count.fetch_sub(1, Ordering::Relaxed);
+        counter.bytes.fetch_sub(bytes, Ordering::Relaxed);
+    }
+
+    fn category(&self, category: AllocCategory) -> AllocCategoryStats {
+        let counter = &self.counters[category as usize];
+        AllocCategoryStats {
+            category,
+            count: counter.count.load(Ordering::Relaxed),
+            bytes: counter.bytes.load(Ordering::Relaxed),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct AllocCategoryStats {
+    pub category: AllocCategory,
+    pub count: usize,
+    pub bytes: u64,
+}
+
 pub struct BufferAllocDesc<'a> {
     pub name: &'a str,
     pub size: u64,
     pub usage: vk::BufferUsageFlags,
     pub flags: vk::BufferCreateFlags,
     pub location: MemoryLocation,
+    pub category: AllocCategory,
 }
 
 pub struct ImageAllocDesc<'a> {
@@ -40,6 +124,7 @@ pub struct ImageAllocDesc<'a> {
     pub sharing_mode: vk::SharingMode,
     pub initial_layout: vk::ImageLayout,
     pub location: MemoryLocation,
+    pub category: AllocCategory,
 }
 
 impl Gpu {
@@ -63,6 +148,9 @@ impl Gpu {
             })?;
             self.bind_buffer_memory(buffer, allocation.memory(), allocation.offset())?;
 
+            let size = allocation.size();
+            self.alloc_stats.record(desc.category, size);
+
             let addr = self
                 .get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(buffer));
 
@@ -74,6 +162,8 @@ impl Gpu {
                     gpu: Arc::clone(self),
                     kind: ResourceKind::Buffer(buffer),
                     allocation: ManuallyDrop::new(allocation),
+                    category: desc.category,
+                    size,
                 }),
             })
         }
@@ -86,6 +176,7 @@ impl Gpu {
             usage: vk::BufferUsageFlags::TRANSFER_SRC,
             flags: vk::BufferCreateFlags::empty(),
             location: MemoryLocation::CpuToGpu,
+            category: AllocCategory::Miscellaneous,
         })
     }
 
@@ -131,12 +222,18 @@ impl Gpu {
                 allocation_scheme: gpu_allocator::vulkan::AllocationScheme::GpuAllocatorManaged,
             })?;
             self.bind_image_memory(image, allocation.memory(), allocation.offset())?;
+
+            let size = allocation.size();
+            self.alloc_stats.record(desc.category, size);
+
             Ok(Image {
                 image,
                 resource: ManuallyDrop::new(Resource {
                     gpu: Arc::clone(self),
                     kind: ResourceKind::Image(image),
                     allocation: ManuallyDrop::new(allocation),
+                    category: desc.category,
+                    size,
                 }),
                 mip_levels: desc.mip_levels,
                 array_layers: desc.array_layers,
@@ -171,6 +268,7 @@ impl Gpu {
 
         let mut r = MemoryStats {
             total_bytes_used,
+            allocations: std::array::from_fn(|i| self.alloc_stats.category(AllocCategory::ALL[i])),
             // descriptor_heap_used: resource_heap.used(),
             // descriptor_heap_capacity: resource_heap.capacity(),
             num_descriptor_ring_allocations: self.previous_frame().descriptors.num_allocations(),
@@ -226,6 +324,7 @@ impl Gpu {
 
 pub struct MemoryStats {
     pub total_bytes_used: u64,
+    pub allocations: [AllocCategoryStats; AllocCategory::COUNT],
 
     // pub descriptor_heap_used: usize,
     // pub descriptor_heap_capacity: usize,

@@ -5,7 +5,7 @@ use gpu_allocator::MemoryLocation;
 
 use crate::gpu::{
     Gpu,
-    alloc::{ImageAllocDesc, image::Image},
+    alloc::{AllocCategory, ImageAllocDesc, image::Image},
     command_buffer::IMAGE_STATE_TRANSFER_DST,
 };
 
@@ -49,6 +49,7 @@ impl RenderTarget {
             sharing_mode: vk::SharingMode::EXCLUSIVE,
             initial_layout: vk::ImageLayout::UNDEFINED,
             location: MemoryLocation::GpuOnly,
+            category: AllocCategory::RenderTarget,
         })?;
 
         let view = unsafe {
@@ -172,11 +173,24 @@ pub struct DepthBuffer {
     depth_view: vk::ImageView,
     size: (u32, u32),
 
+    category: AllocCategory,
     output_format: vk::Format,
 }
 
 impl DepthBuffer {
-    pub fn new(gpu: &Arc<Gpu>, (width, height): (u32, u32)) -> anyhow::Result<Self> {
+    pub fn new(gpu: &Arc<Gpu>, size: (u32, u32)) -> anyhow::Result<Self> {
+        Self::new_impl(gpu, size, AllocCategory::RenderTarget)
+    }
+
+    pub fn new_shadowmap(gpu: &Arc<Gpu>, size: (u32, u32)) -> anyhow::Result<Self> {
+        Self::new_impl(gpu, size, AllocCategory::Shadowmap)
+    }
+
+    fn new_impl(
+        gpu: &Arc<Gpu>,
+        (width, height): (u32, u32),
+        category: AllocCategory,
+    ) -> anyhow::Result<Self> {
         let image = gpu.alloc_image(&ImageAllocDesc {
             name: "depth_buffer",
             image_type: vk::ImageType::TYPE_2D,
@@ -197,6 +211,7 @@ impl DepthBuffer {
             sharing_mode: vk::SharingMode::EXCLUSIVE,
             initial_layout: vk::ImageLayout::UNDEFINED,
             location: MemoryLocation::GpuOnly,
+            category,
         })?;
 
         let depth_stencil_view = unsafe {
@@ -239,6 +254,7 @@ impl DepthBuffer {
             depth_stencil_view,
             depth_view,
             size: (width, height),
+            category,
             output_format: vk::Format::D32_SFLOAT_S8_UINT,
         })
     }
@@ -279,7 +295,7 @@ impl DepthBuffer {
             return Ok(());
         }
 
-        let mut new_depth_buffer = Self::new(&self.gpu, (width, height))?;
+        let mut new_depth_buffer = Self::new_impl(&self.gpu, (width, height), self.category)?;
         std::mem::swap(self, &mut new_depth_buffer);
 
         Ok(())

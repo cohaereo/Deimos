@@ -9,7 +9,7 @@ use tiger_pkg::{TagHash, package_manager};
 
 use crate::gpu::{
     Gpu,
-    alloc::{BufferAllocDesc, buffer::Buffer},
+    alloc::{AllocCategory, BufferAllocDesc, buffer::Buffer},
 };
 
 pub struct VertexBuffer {
@@ -57,6 +57,7 @@ impl VertexBuffer {
             usage: vk::BufferUsageFlags::VERTEX_BUFFER | vk::BufferUsageFlags::TRANSFER_DST,
             flags: vk::BufferCreateFlags::empty(),
             location: MemoryLocation::GpuOnly,
+            category: AllocCategory::VertexBuffer,
         })?;
 
         let upload_buffer = gpu.alloc_upload_buffer(data.len() as u64)?;

@@ -6,7 +6,7 @@ use gpu_allocator::MemoryLocation;
 
 use crate::gpu::{
     Gpu,
-    alloc::{BufferAllocDesc, buffer::Buffer},
+    alloc::{AllocCategory, BufferAllocDesc, buffer::Buffer},
     command_list::{BufferResource, CommandList, ConstantBufferView},
 };
 
@@ -174,6 +174,7 @@ impl ImmutableBuffer {
                 | vk::BufferUsageFlags::UNIFORM_TEXEL_BUFFER,
             flags: vk::BufferCreateFlags::empty(),
             location: MemoryLocation::GpuOnly,
+            category: AllocCategory::Miscellaneous,
         })?;
 
         let upload_buffer = gpu.alloc_upload_buffer(data.len() as u64)?;

@@ -198,8 +198,8 @@ pub fn format_bytes(bytes: usize) -> String {
     let mut bytes = bytes as f64;
     let mut unit_index = 0;
 
-    while bytes >= 1024.0 && unit_index < units.len() - 1 {
-        bytes /= 1024.0;
+    while bytes >= 1000.0 && unit_index < units.len() - 1 {
+        bytes /= 1000.0;
         unit_index += 1;
     }
 

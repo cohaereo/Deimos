@@ -10,7 +10,7 @@ use tiger_pkg::TagHash;
 use crate::{
     gpu::{
         Gpu,
-        alloc::{BufferAllocDesc, ImageAllocDesc, image::Image},
+        alloc::{AllocCategory, BufferAllocDesc, ImageAllocDesc, image::Image},
         command_buffer::{
             IMAGE_STATE_COMPUTE_READ, IMAGE_STATE_COMPUTE_STORAGE, IMAGE_STATE_SHADER_READ,
             IMAGE_STATE_TRANSFER_DST,
@@ -227,6 +227,7 @@ impl StorageImage {
             sharing_mode: vk::SharingMode::EXCLUSIVE,
             initial_layout: vk::ImageLayout::UNDEFINED,
             location: gpu_allocator::MemoryLocation::GpuOnly,
+            category: AllocCategory::RenderTarget,
         })?;
 
         let view = unsafe {
@@ -787,6 +788,7 @@ fn create_packed_data(
         sharing_mode: vk::SharingMode::EXCLUSIVE,
         initial_layout: vk::ImageLayout::UNDEFINED,
         location: gpu_allocator::MemoryLocation::GpuOnly,
+        category: AllocCategory::RenderTarget,
     })?;
 
     let full_view = unsafe {
@@ -835,6 +837,7 @@ fn load_occluder_table(gpu: &Arc<Gpu>) -> anyhow::Result<(Image, vk::ImageView)>
         usage: vk::BufferUsageFlags::TRANSFER_SRC,
         flags: vk::BufferCreateFlags::empty(),
         location: gpu_allocator::MemoryLocation::CpuToGpu,
+        category: AllocCategory::Miscellaneous,
     })?;
 
     unsafe {
@@ -858,6 +861,7 @@ fn load_occluder_table(gpu: &Arc<Gpu>) -> anyhow::Result<(Image, vk::ImageView)>
         sharing_mode: vk::SharingMode::EXCLUSIVE,
         initial_layout: vk::ImageLayout::UNDEFINED,
         location: gpu_allocator::MemoryLocation::GpuOnly,
+        category: AllocCategory::Texture,
     })?;
 
     let cmd = gpu.upload_command_buffer();

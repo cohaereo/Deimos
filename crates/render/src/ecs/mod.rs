@@ -133,15 +133,16 @@ pub fn s_extract_frame_packet(
 
         let mut next_light_shadow_view_id = 1 + main_view.shadow_views.len();
         for (object, shadow_camera) in pending {
-            let depth =
-                match DepthBuffer::new(&renderer.gpu, (SHADOWMAP_RESOLUTION, SHADOWMAP_RESOLUTION))
-                {
-                    Ok(depth) => depth,
-                    Err(e) => {
-                        error!("Failed to create light shadow map: {e:?}");
-                        continue;
-                    }
-                };
+            let depth = match DepthBuffer::new_shadowmap(
+                &renderer.gpu,
+                (SHADOWMAP_RESOLUTION, SHADOWMAP_RESOLUTION),
+            ) {
+                Ok(depth) => depth,
+                Err(e) => {
+                    error!("Failed to create light shadow map: {e:?}");
+                    continue;
+                }
+            };
 
             let view_id = next_light_shadow_view_id;
             next_light_shadow_view_id += 1;

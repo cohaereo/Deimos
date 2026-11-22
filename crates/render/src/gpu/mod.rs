@@ -42,7 +42,7 @@ use tracing::info;
 
 use crate::{
     gpu::{
-        alloc::{ImageAllocDesc, image::Image},
+        alloc::{AllocCategory, AllocStats, ImageAllocDesc, image::Image},
         command_buffer::CommandBuffer,
         descriptor::DescriptorSizes,
         fence::GpuFence,
@@ -92,6 +92,7 @@ pub struct Gpu {
     vsync: AtomicBool,
 
     allocator: Mutex<Allocator>,
+    pub alloc_stats: AllocStats,
 
     image_available_semaphores: Vec<vk::Semaphore>,
     in_flight_fences: Vec<vk::Fence>,
@@ -514,6 +515,7 @@ impl Gpu {
 
             bin: Mutex::new(Vec::new()),
 
+            alloc_stats: Default::default(),
             extern_source: RwLock::new(BaseExternSource::None),
             magic_textures: MagicTextureContainer::default(),
             descriptor_sizes,
@@ -666,6 +668,7 @@ impl Gpu {
                 sharing_mode: vk::SharingMode::EXCLUSIVE,
                 initial_layout: vk::ImageLayout::GENERAL,
                 location: MemoryLocation::GpuOnly,
+                category: AllocCategory::Miscellaneous,
             })
             .expect("Failed to create null storage image");
 

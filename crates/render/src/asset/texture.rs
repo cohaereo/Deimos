@@ -15,7 +15,7 @@ use tracing::debug_span;
 
 use crate::gpu::{
     Gpu,
-    alloc::{BufferAllocDesc, ImageAllocDesc, image::Image},
+    alloc::{AllocCategory, BufferAllocDesc, ImageAllocDesc, image::Image},
     command_buffer::{IMAGE_STATE_SHADER_READ, IMAGE_STATE_TRANSFER_DST},
     command_list::CommandList,
 };
@@ -211,6 +211,7 @@ impl Texture {
             usage: ash::vk::BufferUsageFlags::TRANSFER_SRC,
             flags: vk::BufferCreateFlags::empty(),
             location: gpu_allocator::MemoryLocation::CpuToGpu,
+            category: AllocCategory::Miscellaneous,
         })?;
         let ptr = staging.mapped_ptr();
 
@@ -260,6 +261,7 @@ impl Texture {
             sharing_mode: vk::SharingMode::EXCLUSIVE,
             initial_layout: vk::ImageLayout::UNDEFINED,
             location: gpu_allocator::MemoryLocation::GpuOnly,
+            category: AllocCategory::Texture,
         })?;
 
         let cmd = gpu.upload_command_buffer();
