@@ -110,9 +110,12 @@ pub fn s_extract_frame_packet(
         let pending = {
             let mut render_objects = renderer.objects.write();
             world
-                .query::<(&DynamicRenderObject, &ShadowmapMarker)>()
+                .query::<(&DynamicRenderObject, &ShadowmapMarker, Option<&Visible>)>()
                 .iter()
-                .filter_map(|(_, (render_object, _))| {
+                .filter_map(|(_, (render_object, _, visible))| {
+                    if !visible.is_none_or(|v| v.0) {
+                        return None;
+                    }
                     let object = render_object.handle();
                     if shadow_views
                         .iter()

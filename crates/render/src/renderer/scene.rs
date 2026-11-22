@@ -57,7 +57,6 @@ pub struct SceneRenderer {
     pub cortao: CortaoRenderer,
 
     // TODO(cohae): Dynamically updated shadow views
-    // TODO(cohae): (related to the above) we currently render a shadowmap for *every* light in the scene, even if it's not visible, which eats up a good bit of VRAM. Ideally we should only render them when they're visible
     pub shadow_views: Vec<ShadowView>,
 
     pub global_channels: [Vec4; 256],
