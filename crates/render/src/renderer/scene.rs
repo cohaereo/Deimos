@@ -603,7 +603,6 @@ impl SceneRenderer {
                 self.main_view.world_to_camera,
                 self.main_view.camera_to_projective,
                 Camera::NEAR,
-                Camera::FAR,
             );
 
             self.main_view

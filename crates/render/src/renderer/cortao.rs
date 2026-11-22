@@ -433,7 +433,6 @@ impl CortaoRenderer {
         world_to_camera: Mat4,
         camera_to_projective: Mat4,
         near: f32,
-        far: f32,
     ) -> anyhow::Result<()> {
         let gpu = cmd.gpu().clone();
 
@@ -444,8 +443,8 @@ impl CortaoRenderer {
 
         let prepass_constants = PrepassConstants {
             packed_resolution,
-            depth_scale: (far - near) / (far * near),
-            depth_offset: 1.0 / far,
+            depth_scale: 1.0 / near,
+            depth_offset: 0.0,
             random_seed,
             mip_count: PACKED_MIP_COUNT,
             _padding: [0; 3],

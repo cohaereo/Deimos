@@ -84,7 +84,7 @@ impl LightRenderer {
     ) -> anyhow::Result<Box<Self>> {
         let shadow_camera = ShadowCamera {
             world_to_camera: transform.view_matrix(),
-            camera_to_projective: CameraProjection::Perspective.matrix(
+            camera_to_projective: CameraProjection::Perspective.matrix_finite(
                 1.0,
                 (light.half_fov * 2.0).to_degrees(),
                 0.5,

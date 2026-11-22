@@ -20,6 +20,8 @@ pub struct Camera {
     pub world_to_camera: Mat4,
     pub camera_to_projective: Mat4,
     pub world_to_projective: Mat4,
+
+    pub world_to_projective_finite: Mat4,
 }
 
 impl Default for Camera {
@@ -30,7 +32,7 @@ impl Default for Camera {
             // projection: CameraProjection::perspective(90.0, Self::NEAR, Self::FAR),
             projection: CameraProjection::Perspective,
             near: Self::NEAR,
-            far: Self::FAR,
+            far: 50000.0,
             fov_y: 90.0,
             max_ortho_width: 2.0,
             aspect_ratio: 16. / 9.,
@@ -38,13 +40,13 @@ impl Default for Camera {
             world_to_camera: Mat4::IDENTITY,
             camera_to_projective: Mat4::IDENTITY,
             world_to_projective: Mat4::IDENTITY,
+            world_to_projective_finite: Mat4::IDENTITY,
         }
     }
 }
 
 impl Camera {
     pub const NEAR: f32 = 0.01;
-    pub const FAR: f32 = 50000.0;
 
     pub fn update(&mut self) {
         self.fov_y += 10.0;
@@ -54,6 +56,7 @@ impl Camera {
         self.world_to_camera = self.view_matrix();
         self.camera_to_projective = self.projection_matrix(self.aspect_ratio);
         self.world_to_projective = self.camera_to_projective * self.world_to_camera;
+        self.world_to_projective_finite = self.projection_matrix_standard() * self.world_to_camera;
     }
 
     pub fn view_matrix(&self) -> glam::Mat4 {
@@ -122,7 +125,7 @@ impl Camera {
         let mut max_ndc = Vec3::splat(f32::MIN);
         for corner in &corners {
             let world_pos = corner.extend(1.0);
-            let clip_pos = self.world_to_projective * world_pos;
+            let clip_pos = self.world_to_projective_finite * world_pos;
             let ndc_pos = clip_pos.truncate() / clip_pos.w;
 
             min_ndc = min_ndc.min(ndc_pos);
@@ -210,7 +213,34 @@ pub enum CameraProjection {
 
 impl CameraProjection {
     /// Generates a projection matrix compatible with Tiger's projection matrices
-    pub fn matrix(&self, aspect: f32, fov_or_max_width: f32, near: f32, far: f32) -> glam::Mat4 {
+    pub fn matrix(
+        &self,
+        aspect: f32,
+        fov_or_max_width: f32,
+        near: f32,
+        ortho_far: f32,
+    ) -> glam::Mat4 {
+        match self {
+            Self::Perspective => {
+                Mat4::perspective_infinite_reverse_rh(fov_or_max_width.to_radians(), aspect, near)
+            }
+            Self::Orthographic => {
+                let extents = Vec2::new(fov_or_max_width, fov_or_max_width / aspect) * 0.5;
+                glam::Mat4::orthographic_rh(
+                    -extents.x, extents.x, -extents.y, extents.y, ortho_far, near,
+                )
+            }
+        }
+    }
+
+    /// Generates a projection matrix compatible with Tiger's projection matrices
+    pub fn matrix_finite(
+        &self,
+        aspect: f32,
+        fov_or_max_width: f32,
+        near: f32,
+        far: f32,
+    ) -> glam::Mat4 {
         match self {
             Self::Perspective => {
                 let f = 1.0 / f32::tan(0.5 * fov_or_max_width.to_radians());

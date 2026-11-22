@@ -648,13 +648,8 @@ impl Scene {
             self.scene_renderer.main_view.culling_frustum = self.camera.culling_frustum.clone();
 
             let near = Camera::NEAR;
-            let far = Camera::FAR;
-            ext.deferred.depth_constants = Vec4::new(
-                1.0 / far,
-                (far - near) / (far * near),
-                0.00000000,
-                0.00000000,
-            );
+            ext.deferred.depth_constants =
+                Vec4::new(1.78571e-05, 1.0 / near, 0.00000000, 0.00000000);
             let view = &self.scene_renderer.main_view;
             ext.deferred.gbuffer_resolution_scale_offset = Vec4::new(
                 view.resolution().0 as f32,
@@ -813,7 +808,7 @@ impl Scene {
             enabled: true,
             lods_enabled: !is_orthographic,
             culling_frustum: self.camera.culling_frustum.clone(),
-            far_plane: Camera::FAR,
+            far_plane: 50000.0, // Camera::FAR,
             position: self.camera.position,
             world_to_projective: self.camera.world_to_projective,
             occlusion_buffer,
