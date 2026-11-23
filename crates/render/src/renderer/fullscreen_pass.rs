@@ -53,7 +53,6 @@ impl FullscreenPass {
 
     pub fn get_pipeline(
         &self,
-        gpu: &Arc<Gpu>,
         cmd: &CommandList,
         fixed_function_state: FixedFunctionState,
     ) -> anyhow::Result<vk::Pipeline> {
@@ -68,15 +67,10 @@ impl FullscreenPass {
             depth_format: cmd.depth_attachment_format(),
         };
 
-        gpu.pipeline_cache.write().get_or_create(&key)
+        cmd.gpu().pipeline_cache.write().get_or_create(&key)
     }
 
-    pub fn bind(
-        &self,
-        gpu: &Arc<Gpu>,
-        cmd: &mut CommandList,
-        pipeline: vk::Pipeline,
-    ) -> anyhow::Result<()> {
+    pub fn bind(&self, cmd: &mut CommandList, pipeline: vk::Pipeline) -> anyhow::Result<()> {
         let mut offsets = [0u64; 8];
         for set_index in 0..self.layout.set_layouts.len() {
             let size = self.layout.set_sizes[set_index];
@@ -84,7 +78,7 @@ impl FullscreenPass {
                 continue;
             }
 
-            let offset = gpu.frame().descriptors.alloc(size)?;
+            let offset = cmd.gpu().frame().descriptors.alloc(size)?;
             offsets[set_index] = offset as vk::DeviceSize;
 
             let (shader_stage, slots) = if set_index < 4 {
@@ -94,12 +88,12 @@ impl FullscreenPass {
             };
 
             Technique::write_set(
-                gpu,
+                cmd.gpu(),
                 shader_stage,
                 slots,
                 (set_index % 4) as u32,
                 &self.layout.binding_offsets[set_index],
-                gpu.frame().descriptors.ptr_at(offset),
+                cmd.gpu().frame().descriptors.ptr_at(offset),
                 cmd,
             );
         }

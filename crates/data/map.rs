@@ -11,6 +11,7 @@ use tiger_pkg::TagHash;
 use crate::{
     tag::{OptionalTagRef, TagRef, WideHash, WideTag},
     tfx::{
+        atmosphere::SAtmosphereDataComponent,
         features::{
             cubemap::SCubemapComponent,
             decals::SDecalCollection,
@@ -102,7 +103,8 @@ tiger_variant_enum! {
         SLightCollectionComponent,
         SCubemapComponent,
         SUmbraTomeComponent,
-        SWaterPlaneComponent
+        SWaterPlaneComponent,
+        SAtmosphereDataComponent
     }
 }
 

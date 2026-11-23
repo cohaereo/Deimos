@@ -92,6 +92,7 @@ impl SceneRenderer {
             parent,
         };
 
+        r.set_global_channel_by_name("sun_intensity", Vec4::splat(3.0));
         r.set_global_channel_by_name("cubemap_sky_intensity", Vec4::splat(0.4));
         r.set_global_channel_by_name("global_cubemap_intensity", Vec4::splat(0.5));
 
@@ -119,6 +120,8 @@ impl SceneRenderer {
         r.set_global_channel_by_id(0xECA8687E, Vec4::splat(1.0));
         r.set_global_channel_by_id(0xECA8687F, Vec4::splat(1.0));
         r.set_global_channel_by_id(0xECA86870, Vec4::splat(1.0));
+
+        r.set_unk5e_channel_by_id(0xA12171A8, Vec4::ZERO); // 1 = night time? seems to mostly turn on lanterns
 
         Ok(r)
     }
@@ -444,6 +447,9 @@ impl SceneRenderer {
                 .shadow_mask
                 .transition(cmd, IMAGE_STATE_SHADER_READ);
         }
+
+        self.parent
+            .submit_atmosphere(cmd, &self.main_view, &self.frame_packet);
 
         {
             let _scope = self.parent.gpu.profiler_scope(cmd, "submit_cubemaps");

@@ -2,18 +2,32 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use deimos_data::tfx::texture::DxgiFormat;
+use lazy_static::lazy_static;
+use tiger_pkg::TagHash;
 
 use crate::{
     asset::texture::{Texture, TextureDesc},
     gpu::Gpu,
-    renderer::{hdri::HdriRenderer, overdraw::OverdrawRenderer, shadow_mask::ShadowMaskRenderer},
+    renderer::{
+        fullscreen_pass::FullscreenPass, hdri::HdriRenderer, next_builtin_shader_handle,
+        overdraw::OverdrawRenderer, shadow_mask::ShadowMaskRenderer,
+    },
 };
+
+lazy_static! {
+    static ref SKY_MASK_VERTEX_SHADER: TagHash = next_builtin_shader_handle();
+    static ref SKY_MASK_PIXEL_SHADER: TagHash = next_builtin_shader_handle();
+}
+
+const SKY_MASK_VERTEX_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/sky_mask.vs.dxil");
+const SKY_MASK_PIXEL_BYTECODE: &[u8] = include_bytes!("../../builtin/shaders/sky_mask.ps.dxil");
 
 pub struct InternalResources {
     pub hdri: Texture,
     pub hdri_renderer: HdriRenderer,
     pub shadow_mask_renderer: ShadowMaskRenderer,
     pub overdraw: OverdrawRenderer,
+    pub generate_sky_mask: FullscreenPass,
     pub default_hemisphere: Texture,
     pub white: Texture,
 }
@@ -68,6 +82,14 @@ impl InternalResources {
             hdri_renderer,
             shadow_mask_renderer,
             overdraw,
+            generate_sky_mask: FullscreenPass::new(
+                gpu,
+                *SKY_MASK_VERTEX_SHADER,
+                *SKY_MASK_PIXEL_SHADER,
+                SKY_MASK_VERTEX_BYTECODE,
+                SKY_MASK_PIXEL_BYTECODE,
+            )
+            .context("generate_sky_mask")?,
             default_hemisphere,
             white,
         })

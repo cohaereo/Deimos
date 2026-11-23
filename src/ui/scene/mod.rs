@@ -21,7 +21,7 @@ use deimos_render::{
         cascades::CascadeCalculator,
         scene::{DebugPipeline, SceneRenderer},
     },
-    tfx::externs::{self, get_global_channel_name},
+    tfx::externs::{self, TextureView, get_global_channel_name},
     visibility::{ViewVisibility, frustum::Frustum},
 };
 use egui::{
@@ -575,10 +575,36 @@ impl Scene {
                 ..*ext.frame.clone()
             };
 
+            let view = &self.scene_renderer.main_view;
+            ext.atmosphere.sky_lookup_near = view.light.sky_lookup_near.view().into();
+            ext.atmosphere.sky_lookup_far = view.light.sky_lookup_far.view().into();
+            ext.atmosphere.depth_angle_lookup = self
+                .scene_renderer
+                .frame_packet
+                .atmosphere
+                .atmosphere_lookup_vertical
+                .get_ref(|t| t.view.into())
+                .unwrap_or_default();
+
+            *ext.atmosphere = externs::Atmosphere {
+                time_of_day_normalized: self.time_of_day / 3600.0,
+                sky_lookup_near: view.light.sky_lookup_near.view().into(),
+                sky_lookup_far: view.light.sky_lookup_far.view().into(),
+                depth_angle_lookup: self
+                    .scene_renderer
+                    .frame_packet
+                    .atmosphere
+                    .atmosphere_lookup_vertical
+                    .get_ref(|t| t.view.into())
+                    .unwrap_or_default(),
+
+                ..*ext.atmosphere.clone()
+            };
+
             *ext.transparent = externs::Transparent {
-                unk48: self.scene_renderer.main_view.shaded_read.view().into(),
-                // unk00: view.atmosphere.sky_lookup_near.into(),
-                // unk10: view.atmosphere.sky_lookup_far.into(),
+                unk00: view.light.sky_lookup_near.view().into(),
+                unk10: view.light.sky_lookup_far.view().into(),
+                unk48: view.shaded_read.view().into(),
                 // unk00: todo!(), // t11, Atmosphere (near?)
                 // unk08: todo!(), // t12, Atmosphere (3x2)
                 // unk10: todo!(), // t13, Atmosphere (far?)
@@ -594,17 +620,16 @@ impl Scene {
                 // unk60: todo!(), // t23
                 // unk68: todo!(), // t24 (new in marathon)
                 // unk70: todo!(), // t25 (new in marathon)
-                unk80: vec4(0.22882, 0.00, 1.00, 45.00),
-                unk90: vec4(0.00, 0.00, 1.17485, 2.86546),
-                unka0: vec4(0.00, 0.00, 2.10913, 5.14044),
-                unkb0: vec4(0.00, 0.00, 3.46762, 8.41667),
-                unkc0: vec4(0.00, 0.00, 0.00, 0.00),
+                // unk80: vec4(0.22882, 0.00, 1.00, 45.00),
+                // unk90: vec4(0.00, 0.00, 1.17485, 2.86546),
+                // unka0: vec4(0.00, 0.00, 2.10913, 5.14044),
+                // unkb0: vec4(0.00, 0.00, 3.46762, 8.41667),
+                // unkc0: vec4(0.00, 0.00, 0.00, 0.00),
 
-                // New in marathon
-                unkd0: vec4(0.00, 0.00, 0.00, 0.00),
-                unke0: vec4(0.00, 0.00, 0.00, 0.00),
-
-                ..Default::default()
+                // // New in marathon
+                // unkd0: vec4(0.00, 0.00, 0.00, 0.00),
+                // unke0: vec4(0.00, 0.00, 0.00, 0.00),
+                ..*ext.transparent.clone()
             };
 
             ext.cubemaps.vertex_ao = self.renderer.internal.white.view.into();
@@ -1551,6 +1576,41 @@ impl Scene {
                         ui.spacing_mut().button_padding = vec2(4.0, 1.0);
                         ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
                         egui::DragValue::new(value)
+                            .fixed_decimals(4)
+                            .speed(0.01)
+                            .ui(ui);
+                    });
+                }
+            });
+
+            ui.collapsing("Transparent", |ui| {
+                let transparent = &mut self.scene_renderer.parent.externs.get_mut().transparent;
+                for (label, set) in [
+                    ("unk80", &mut transparent.unk80),
+                    ("unk90", &mut transparent.unk90),
+                    ("unka0", &mut transparent.unka0),
+                    ("unkb0", &mut transparent.unkb0),
+                    ("unkc0", &mut transparent.unkc0),
+                    ("unkd0", &mut transparent.unkd0),
+                    ("unke0", &mut transparent.unke0),
+                ] {
+                    ui.label(label);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().button_padding = vec2(4.0, 1.0);
+                        ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
+                        egui::DragValue::new(&mut set.x)
+                            .fixed_decimals(4)
+                            .speed(0.01)
+                            .ui(ui);
+                        egui::DragValue::new(&mut set.y)
+                            .fixed_decimals(4)
+                            .speed(0.01)
+                            .ui(ui);
+                        egui::DragValue::new(&mut set.z)
+                            .fixed_decimals(4)
+                            .speed(0.01)
+                            .ui(ui);
+                        egui::DragValue::new(&mut set.w)
                             .fixed_decimals(4)
                             .speed(0.01)
                             .ui(ui);

@@ -12,6 +12,7 @@ const RASTER_SHADERS: &[&str] = &[
     "ssr",
     "cortao_apply",
     "overdraw",
+    "sky_mask",
 ];
 
 const COMPUTE_SHADERS: &[&str] = &[

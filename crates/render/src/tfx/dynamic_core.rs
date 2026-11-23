@@ -463,6 +463,7 @@ const fn extern_filler(index: ExternIndex, offset: u32) -> Option<([u8; 4], u32,
         //                                          fill color               w  h  d
         (ExternIndex::ShadowMask, _)      => Some(([0xFF, 0xFF, 0xFF, 0xFF], 4, 4, 1)),
         (ExternIndex::Atmosphere, 0x80)   => Some(([0xFF, 0xFF, 0xFF, 0xFF], 4, 4, 1)),
+        (ExternIndex::Atmosphere, 0xC0)   => Some(([0xFF, 0xFF, 0xFF, 0xFF], 4, 4, 1)), // Sky cloud hemisphere mask/map
         (ExternIndex::Atmosphere, 0xF0)   => Some(([0x00, 0x00, 0x00, 0xFF], 4, 4, 1)),
         (ExternIndex::Atmosphere, 0x108)   => Some(([0xFF, 0xFF, 0xFF, 0xFF], 4, 4, 4)),
         (ExternIndex::Atmosphere, _)      => Some(([0x00, 0x00, 0x00, 0xFF], 4, 4, 1)),

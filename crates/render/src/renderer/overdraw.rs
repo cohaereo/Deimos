@@ -58,8 +58,6 @@ impl Renderer {
         cmd: &mut CommandList,
         overdraw_texture: vk::ImageView,
     ) -> anyhow::Result<()> {
-        let gpu = cmd.gpu().clone();
-
         self.globals.scopes.view.bind(cmd);
 
         cmd.set_input_topology(PrimitiveType::TriangleStrip);
@@ -77,8 +75,8 @@ impl Renderer {
         );
 
         let pass = &self.internal.overdraw.pass;
-        let pipeline = pass.get_pipeline(&gpu, cmd, fixed_function_state)?;
-        pass.bind(&gpu, cmd, pipeline)?;
+        let pipeline = pass.get_pipeline(cmd, fixed_function_state)?;
+        pass.bind(cmd, pipeline)?;
 
         cmd.draw(0..4, 0..1);
 

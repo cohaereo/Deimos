@@ -24,6 +24,7 @@ use crate::{
     gpu::{command_list::ConstantBufferView, render_target::DepthBuffer},
     renderer::{
         Renderer,
+        atmosphere::AtmosphereData,
         packet::ViewPacket,
         scene::{SceneRenderer, ShadowView},
     },
@@ -96,6 +97,12 @@ pub fn s_extract_frame_packet(
         parent: renderer,
         ..
     } = scene;
+
+    if let Some((_, atmos)) = world.query::<&AtmosphereData>().iter().next() {
+        frame_packet.atmosphere = atmos.clone();
+    } else {
+        frame_packet.atmosphere = Default::default();
+    }
 
     frame_packet.insert_view(0);
     if sun_shadows {

@@ -717,7 +717,6 @@ impl CortaoRenderer {
     }
 
     pub fn apply(&self, cmd: &mut CommandList, scene_color: vk::ImageView) -> anyhow::Result<()> {
-        let gpu = cmd.gpu().clone();
         let fixed_function_state = apply_ffstate();
 
         cmd.set_shader_resource_view(ShaderStage::Pixel, 0, Some(scene_color));
@@ -727,8 +726,8 @@ impl CortaoRenderer {
             Some(self.history[self.history_index].view),
         );
 
-        let pipeline = self.apply.get_pipeline(&gpu, cmd, fixed_function_state)?;
-        self.apply.bind(&gpu, cmd, pipeline)?;
+        let pipeline = self.apply.get_pipeline(cmd, fixed_function_state)?;
+        self.apply.bind(cmd, pipeline)?;
         cmd.draw(0..4, 0..1);
 
         Ok(())

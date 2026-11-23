@@ -4,11 +4,12 @@ use bytemuck::Pod;
 use deimos_data::tfx::{RenderStage, features::dynamic::RenderStageSubscription};
 use static_assertions::assert_eq_size;
 
-use crate::renderer::object::RenderObjectHandle;
+use crate::renderer::{atmosphere::AtmosphereData, object::RenderObjectHandle};
 
 #[derive(Default)]
 pub struct FramePacket {
     allocator: bumpalo::Bump,
+    pub atmosphere: AtmosphereData,
     pub per_frame_nodes: Vec<RenderPerFrameNode>,
     pub views: Vec<ViewPacket>,
     view_count: usize,

@@ -28,7 +28,7 @@ use deimos_render::{
         dynamic_model::DynamicModel, light::LightRenderer,
         static_instances::StaticInstancesRenderer, terrain_patches::TerrainPatchesRenderer,
     },
-    renderer::{Renderer, object::RenderObject},
+    renderer::{Renderer, atmosphere::AtmosphereData, object::RenderObject},
 };
 use glam::{Vec3, Vec4Swizzles};
 use itertools::multizip;
@@ -124,6 +124,20 @@ pub fn load_component(
                 let obj_component = DynamicRenderObject::new(renderer, obj);
                 world.insert_one(entity, obj_component)?;
             }
+        }
+        0x8080849E => {
+            let data = get_component_data!(SAtmosphereDataComponent);
+
+            let am = &renderer.asset_manager;
+            let atmosphere = AtmosphereData {
+                atmosphere_lookup_near_0: am.load(data.sky_near_0),
+                atmosphere_lookup_far_0: am.load(data.sky_near_1),
+                atmosphere_lookup_near_1: am.load(data.sky_far_0),
+                atmosphere_lookup_far_1: am.load(data.sky_far_1),
+                atmosphere_lookup_vertical: am.load(data.vertical),
+            };
+
+            world.insert_one(entity, atmosphere)?;
         }
         // 0x80808412 => {
         //     let mut cur = Cursor::new(package_manager().read_tag(component.taghash())?);
@@ -361,7 +375,7 @@ pub fn load_component(
                     // shadowmap,
                     Icon("light"),
                     ShadowmapMarker,
-                    // Label(format!("Deferred Light {}", data.light.taghash())),
+                    Label(format!("Deferred Light {}", data.light.taghash())),
                 ),
             )?;
         }

@@ -82,8 +82,8 @@ impl Renderer {
         cmd.set_shader_sampler(ShaderStage::Pixel, 0, Some(gpu.default_sampler));
 
         let pass = &self.internal.hdri_renderer.background;
-        let pipeline = pass.get_pipeline(&gpu, cmd, fixed_function_state)?;
-        pass.bind(&gpu, cmd, pipeline)?;
+        let pipeline = pass.get_pipeline(cmd, fixed_function_state)?;
+        pass.bind(cmd, pipeline)?;
 
         cmd.draw(0..4, 0..1);
 
@@ -142,8 +142,8 @@ impl Renderer {
         cmd.set_shader_sampler(ShaderStage::Pixel, 0, Some(gpu.default_sampler));
 
         let pass = &self.internal.hdri_renderer.lighting;
-        let pipeline = pass.get_pipeline(&gpu, cmd, fixed_function_state)?;
-        pass.bind(&gpu, cmd, pipeline)?;
+        let pipeline = pass.get_pipeline(cmd, fixed_function_state)?;
+        pass.bind(cmd, pipeline)?;
 
         cmd.draw(0..4, 0..1);
 

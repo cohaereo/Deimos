@@ -102,6 +102,10 @@ pub struct LightBuffer {
     pub light_specular_ibl: RenderTarget,
     pub distortion: RenderTarget,
 
+    pub sky_mask: RenderTarget,
+    pub sky_lookup_near: RenderTarget,
+    pub sky_lookup_far: RenderTarget,
+
     resolution: (u32, u32),
 }
 
@@ -140,6 +144,32 @@ impl LightBuffer {
                 resolution,
             )
             .context("allocating render target")?,
+
+            sky_mask: RenderTarget::new(
+                gpu,
+                "sky_mask",
+                vk::Format::R8_UNORM,
+                vk::Format::R8_UNORM,
+                (resolution.0.div_ceil(2), resolution.1.div_ceil(2)),
+            )
+            .context("allocating render target")?,
+            sky_lookup_near: RenderTarget::new(
+                gpu,
+                "sky_lookup_near",
+                vk::Format::R16G16B16A16_SFLOAT,
+                vk::Format::R16G16B16A16_SFLOAT,
+                (resolution.0.div_ceil(2), resolution.1.div_ceil(2)),
+            )
+            .context("allocating render target")?,
+            sky_lookup_far: RenderTarget::new(
+                gpu,
+                "sky_lookup_far",
+                vk::Format::R16G16B16A16_SFLOAT,
+                vk::Format::R16G16B16A16_SFLOAT,
+                (resolution.0.div_ceil(2), resolution.1.div_ceil(2)),
+            )
+            .context("allocating render target")?,
+
             resolution,
         })
     }

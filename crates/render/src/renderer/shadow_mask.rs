@@ -159,8 +159,8 @@ impl Renderer {
         );
 
         let pass = &self.internal.shadow_mask_renderer.pass;
-        let pipeline = pass.get_pipeline(&gpu, cmd, fixed_function_state)?;
-        pass.bind(&gpu, cmd, pipeline)?;
+        let pipeline = pass.get_pipeline(cmd, fixed_function_state)?;
+        pass.bind(cmd, pipeline)?;
 
         cmd.draw(0..4, 0..1);
 
