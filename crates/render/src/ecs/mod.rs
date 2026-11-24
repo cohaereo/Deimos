@@ -138,11 +138,13 @@ pub fn s_extract_frame_packet(
                 .collect::<Vec<_>>()
         };
 
-        let mut next_light_shadow_view_id = 1 + main_view.shadow_views.len();
+        let mut next_light_shadow_view_id = (1 + main_view.shadow_views.len())
+            .max(shadow_views.iter().map(|v| v.id + 1).max().unwrap_or(0));
         for (object, shadow_camera) in pending {
             let depth = match DepthBuffer::new_shadowmap(
                 &renderer.gpu,
                 (SHADOWMAP_RESOLUTION, SHADOWMAP_RESOLUTION),
+                true,
             ) {
                 Ok(depth) => depth,
                 Err(e) => {
@@ -177,6 +179,10 @@ pub fn s_extract_frame_packet(
         .iter()
         .filter(|view| !view.rendered)
         .collect_vec();
+
+    for v in &pending_shadow_views {
+        frame_packet.insert_view(v.id);
+    }
 
     for (_entity, (static_render_object, bounds)) in world
         .query::<(&StaticRenderObject, Option<&AxisAlignedBBox>)>()

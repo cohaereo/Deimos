@@ -175,26 +175,43 @@ pub struct DepthBuffer {
 
     category: AllocCategory,
     output_format: vk::Format,
+    stencil_enabled: bool,
 }
 
 impl DepthBuffer {
     pub fn new(gpu: &Arc<Gpu>, size: (u32, u32)) -> anyhow::Result<Self> {
-        Self::new_impl(gpu, size, AllocCategory::RenderTarget)
+        Self::new_impl(gpu, size, AllocCategory::RenderTarget, true, false)
     }
 
-    pub fn new_shadowmap(gpu: &Arc<Gpu>, size: (u32, u32)) -> anyhow::Result<Self> {
-        Self::new_impl(gpu, size, AllocCategory::Shadowmap)
+    pub fn new_shadowmap(
+        gpu: &Arc<Gpu>,
+        size: (u32, u32),
+        format_16bit: bool,
+    ) -> anyhow::Result<Self> {
+        Self::new_impl(gpu, size, AllocCategory::Shadowmap, false, format_16bit)
     }
 
     fn new_impl(
         gpu: &Arc<Gpu>,
         (width, height): (u32, u32),
         category: AllocCategory,
+        stencil: bool,
+        format_16bit: bool,
     ) -> anyhow::Result<Self> {
+        let format = if stencil {
+            vk::Format::D32_SFLOAT_S8_UINT
+        } else {
+            if format_16bit {
+                vk::Format::D16_UNORM
+            } else {
+                vk::Format::D32_SFLOAT
+            }
+        };
+
         let image = gpu.alloc_image(&ImageAllocDesc {
             name: "depth_buffer",
             image_type: vk::ImageType::TYPE_2D,
-            format: vk::Format::D32_SFLOAT_S8_UINT,
+            format,
             extent: vk::Extent3D {
                 width,
                 height,
@@ -219,12 +236,14 @@ impl DepthBuffer {
                 &vk::ImageViewCreateInfo::default()
                     .image(image.vk_image())
                     .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(vk::Format::D32_SFLOAT_S8_UINT)
+                    .format(format)
                     .subresource_range(
                         vk::ImageSubresourceRange::default()
-                            .aspect_mask(
-                                vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
-                            )
+                            .aspect_mask(if stencil {
+                                vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
+                            } else {
+                                vk::ImageAspectFlags::DEPTH
+                            })
                             .layer_count(1)
                             .level_count(1),
                     ),
@@ -237,7 +256,7 @@ impl DepthBuffer {
                 &vk::ImageViewCreateInfo::default()
                     .image(image.vk_image())
                     .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(vk::Format::D32_SFLOAT_S8_UINT)
+                    .format(format)
                     .subresource_range(
                         vk::ImageSubresourceRange::default()
                             .aspect_mask(vk::ImageAspectFlags::DEPTH)
@@ -255,7 +274,8 @@ impl DepthBuffer {
             depth_view,
             size: (width, height),
             category,
-            output_format: vk::Format::D32_SFLOAT_S8_UINT,
+            output_format: format,
+            stencil_enabled: stencil,
         })
     }
 
@@ -295,7 +315,13 @@ impl DepthBuffer {
             return Ok(());
         }
 
-        let mut new_depth_buffer = Self::new_impl(&self.gpu, (width, height), self.category)?;
+        let mut new_depth_buffer = Self::new_impl(
+            &self.gpu,
+            (width, height),
+            self.category,
+            self.stencil_enabled,
+            self.output_format == vk::Format::D16_UNORM,
+        )?;
         std::mem::swap(self, &mut new_depth_buffer);
 
         Ok(())

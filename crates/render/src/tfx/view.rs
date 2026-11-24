@@ -136,6 +136,7 @@ impl ShadowCascade {
                     CascadeCalculator::SHADOW_MAP_RESOLUTION,
                     CascadeCalculator::SHADOW_MAP_RESOLUTION,
                 ),
+                false,
             )?,
             camera_to_projective: glam::Mat4::IDENTITY,
             world_to_camera: glam::Mat4::IDENTITY,
