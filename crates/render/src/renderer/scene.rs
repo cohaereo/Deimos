@@ -455,7 +455,7 @@ impl SceneRenderer {
         }
 
         self.parent
-            .submit_atmosphere(cmd, &self.main_view, &self.frame_packet);
+            .submit_atmosphere(cmd, &mut self.main_view, &self.frame_packet);
 
         {
             let _scope = self.parent.gpu.profiler_scope(cmd, "submit_cubemaps");

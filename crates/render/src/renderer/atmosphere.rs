@@ -6,7 +6,10 @@ use glam::vec4;
 
 use crate::{
     asset::{Handle, texture::Texture},
-    gpu::command_list::{ColorLoadOp, CommandList, StoreOp},
+    gpu::{
+        command_buffer::{IMAGE_STATE_COLOR_ATTACHMENT, IMAGE_STATE_SHADER_READ},
+        command_list::{ColorLoadOp, CommandList, StoreOp},
+    },
     renderer::{Renderer, packet::FramePacket},
     tfx::view::ShadedView,
 };
@@ -25,7 +28,7 @@ impl Renderer {
     pub(crate) fn submit_atmosphere(
         self: &Arc<Self>,
         cmd: &mut CommandList,
-        view: &ShadedView,
+        view: &mut ShadedView,
         frame_packet: &FramePacket,
     ) {
         let _event = cmd.event_scope("atmosphere", [0.3, 0.3, 1.0]);
@@ -36,7 +39,11 @@ impl Renderer {
     }
 
     // TODO(cohae): This currently uses a custom shader since we don't have uber depth, it should use the builtin pipeline in the future
-    fn generate_sky_mask(self: &Arc<Self>, cmd: &mut CommandList, view: &ShadedView) {
+    fn generate_sky_mask(self: &Arc<Self>, cmd: &mut CommandList, view: &mut ShadedView) {
+        view.light
+            .sky_mask
+            .transition(cmd, IMAGE_STATE_COLOR_ATTACHMENT);
+
         #[rustfmt::skip]
         cmd.begin_rendering_rt(
             &[
@@ -63,14 +70,23 @@ impl Renderer {
         cmd.draw(0..4, 0..1);
 
         cmd.end_rendering();
+
+        view.light.sky_mask.transition(cmd, IMAGE_STATE_SHADER_READ);
     }
 
     fn generate_sky_lookup(
         self: &Arc<Self>,
         cmd: &mut CommandList,
-        view: &ShadedView,
+        view: &mut ShadedView,
         frame_packet: &FramePacket,
     ) {
+        view.light
+            .sky_lookup_near
+            .transition(cmd, IMAGE_STATE_COLOR_ATTACHMENT);
+        view.light
+            .sky_lookup_far
+            .transition(cmd, IMAGE_STATE_COLOR_ATTACHMENT);
+
         {
             let atm = &frame_packet.atmosphere;
             let ext = self.externs.get_mut();
@@ -100,6 +116,7 @@ impl Renderer {
                 &self.globals.pipelines.sky_lookup_generate_near,
                 "sky_lookup_generate_near",
             );
+            cmd.end_rendering();
         }
 
         {
@@ -124,6 +141,14 @@ impl Renderer {
                 &self.globals.pipelines.sky_lookup_generate_far,
                 "sky_lookup_generate_far",
             );
+            cmd.end_rendering();
         }
+
+        view.light
+            .sky_lookup_near
+            .transition(cmd, IMAGE_STATE_SHADER_READ);
+        view.light
+            .sky_lookup_far
+            .transition(cmd, IMAGE_STATE_SHADER_READ);
     }
 }
