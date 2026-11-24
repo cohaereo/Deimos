@@ -1077,11 +1077,11 @@ impl Scene {
             ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
             let ext = self.renderer.externs.get_mut();
             egui::DragValue::new(&mut ext.decal.unk20.x)
-                .fixed_decimals(4)
+                .fixed_decimals(2)
                 .speed(0.01)
                 .ui(ui);
             egui::DragValue::new(&mut ext.decal.unk20.y)
-                .fixed_decimals(4)
+                .fixed_decimals(2)
                 .speed(0.01)
                 .ui(ui);
         });
@@ -1557,9 +1557,11 @@ impl Scene {
     }
 
     fn show_channel_editor(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing = vec2(2.0, 4.0);
+
         ui.style_mut()
             .text_styles
-            .insert(TextStyle::Body, FontId::proportional(16.0));
+            .insert(TextStyle::Body, FontId::proportional(12.0));
         ui.style_mut()
             .text_styles
             .insert(TextStyle::Button, FontId::proportional(16.0));
@@ -1593,19 +1595,19 @@ impl Scene {
                         ui.spacing_mut().button_padding = vec2(4.0, 1.0);
                         ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
                         egui::DragValue::new(&mut set.x)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.y)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.z)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.w)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                     });
@@ -1622,7 +1624,7 @@ impl Scene {
                         ui.spacing_mut().button_padding = vec2(4.0, 1.0);
                         ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
                         egui::DragValue::new(value)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                     });
@@ -1646,19 +1648,19 @@ impl Scene {
                         ui.spacing_mut().button_padding = vec2(4.0, 1.0);
                         ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
                         egui::DragValue::new(&mut set.x)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.y)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.z)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.w)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                     });
@@ -1696,7 +1698,7 @@ impl Scene {
                         ui.spacing_mut().button_padding = vec2(4.0, 1.0);
                         ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
                         egui::DragValue::new(value)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                     });
@@ -1719,19 +1721,19 @@ impl Scene {
                         ui.spacing_mut().button_padding = vec2(4.0, 1.0);
                         ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
                         egui::DragValue::new(&mut set.x)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.y)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.z)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.w)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                     });
@@ -1746,19 +1748,19 @@ impl Scene {
                         ui.spacing_mut().button_padding = vec2(4.0, 1.0);
                         ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
                         egui::DragValue::new(&mut set.x)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.y)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.z)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                         egui::DragValue::new(&mut set.w)
-                            .fixed_decimals(4)
+                            .fixed_decimals(2)
                             .speed(0.01)
                             .ui(ui);
                     });
@@ -1779,12 +1781,12 @@ impl Scene {
                     };
                     // let is_automated = automated_ids.contains(channel_id);
                     let is_automated = false;
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         if let Some(name) = get_global_channel_name(*channel_id) {
-                            ui.label(format!("Channel #{i} {name} (0x{channel_id:08X})"));
+                            ui.label(format!("#{i} {name} (0x{channel_id:08X})"));
                         } else {
-                            ui.label(format!("Channel #{i} 0x{channel_id:08X}"));
+                            ui.label(format!("#{i} 0x{channel_id:08X}"));
                         }
                         if is_automated {
                             ui.weak("(automated)");
@@ -1796,19 +1798,19 @@ impl Scene {
                             ui.spacing_mut().button_padding = vec2(4.0, 1.0);
                             ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
                             egui::DragValue::new(&mut channel.x)
-                                .fixed_decimals(4)
+                                .fixed_decimals(2)
                                 .speed(0.01)
                                 .ui(ui);
                             egui::DragValue::new(&mut channel.y)
-                                .fixed_decimals(4)
+                                .fixed_decimals(2)
                                 .speed(0.01)
                                 .ui(ui);
                             egui::DragValue::new(&mut channel.z)
-                                .fixed_decimals(4)
+                                .fixed_decimals(2)
                                 .speed(0.01)
                                 .ui(ui);
                             egui::DragValue::new(&mut channel.w)
-                                .fixed_decimals(4)
+                                .fixed_decimals(2)
                                 .speed(0.01)
                                 .ui(ui);
                         });
@@ -1833,9 +1835,9 @@ impl Scene {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         if let Some(name) = get_global_channel_name(*channel_id) {
-                            ui.label(format!("Channel #{i} {name} (0x{channel_id:08X})"));
+                            ui.label(format!("#{i} {name} (0x{channel_id:08X})"));
                         } else {
-                            ui.label(format!("Channel #{i} 0x{channel_id:08X}"));
+                            ui.label(format!("#{i} 0x{channel_id:08X}"));
                         }
                         if is_automated {
                             ui.weak("(automated)");
@@ -1847,19 +1849,19 @@ impl Scene {
                             ui.spacing_mut().button_padding = vec2(4.0, 1.0);
                             ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
                             egui::DragValue::new(&mut channel.x)
-                                .fixed_decimals(4)
+                                .fixed_decimals(2)
                                 .speed(0.01)
                                 .ui(ui);
                             egui::DragValue::new(&mut channel.y)
-                                .fixed_decimals(4)
+                                .fixed_decimals(2)
                                 .speed(0.01)
                                 .ui(ui);
                             egui::DragValue::new(&mut channel.z)
-                                .fixed_decimals(4)
+                                .fixed_decimals(2)
                                 .speed(0.01)
                                 .ui(ui);
                             egui::DragValue::new(&mut channel.w)
-                                .fixed_decimals(4)
+                                .fixed_decimals(2)
                                 .speed(0.01)
                                 .ui(ui);
                         });

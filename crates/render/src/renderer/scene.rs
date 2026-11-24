@@ -101,10 +101,10 @@ impl SceneRenderer {
         r.set_global_channel_by_name("global_ambient_intensity", Vec4::splat(3.0));
         r.set_global_channel_by_name("sun_direct_intensity", Vec4::splat(2.5));
         r.set_global_channel_by_name("fog_decay_color", Vec4::splat(0.1));
-        r.set_global_channel_by_id(0xE16B6B6B, Vec4::splat(1000000.0));
+        r.set_global_channel_by_id(0xE16B6B6B, Vec4::splat(5000.0));
         r.set_global_channel_by_id(0x462A7037, Vec4::splat(0.0)); // >0 causes moss to glow?
         r.set_global_channel_by_id(0xCF70AC7C, Vec4::splat(0.0)); // something about transmission
-        r.set_global_channel_by_id(0x07806276, Vec4::splat(0.8)); // fixes missing lights, but turning it up also dims transparent objects
+        r.set_global_channel_by_id(0x07806276, Vec4::splat(0.15)); // fixes missing lights, but turning it up also dims transparent objects
 
         r.set_global_channel_by_id(0x2C538179, Vec4::splat(0.1)); // dims some very bright sky objects
         r.set_global_channel_by_id(0x2E538443, Vec4::splat(1.0)); // fixes marathon/planet rings not appearing
@@ -180,7 +180,7 @@ impl SceneRenderer {
                         ),
                         unk3: vec4(0.5, 0.5, 0.0, 0.0),
                         unk4: vec4(1.0, 1.0, 0.0, 1.0),
-                        unk5: vec4(0.00, -f32::NAN, 512.00, 0.00), // z component is used as upper bound for (specular) light intensity
+                        unk5: vec4(0.00, -f32::NAN, f32::MAX, 0.00), // z component is used as upper bound for (specular) light intensity
                         unk6: Vec4::ONE,
                     }
                     .to_array()
