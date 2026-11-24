@@ -74,6 +74,8 @@ pub struct ShadowView {
     pub rendered: bool,
 }
 
+const MAX_LOCAL_SHADOW_VIEWS_PER_FRAME: usize = 4;
+
 impl SceneRenderer {
     pub fn new(parent: Arc<Renderer>) -> anyhow::Result<Self> {
         let main_view = ShadedView::new(&parent.gpu, (1920, 1080))?;
@@ -1023,6 +1025,7 @@ impl SceneRenderer {
 
         cmd.set_depth_mode(DepthMode::Reverse);
 
+        let mut rendered_this_frame = 0;
         for shadow_view_index in 0..self.shadow_views.len() {
             if self.shadow_views[shadow_view_index].rendered {
                 continue;
@@ -1120,6 +1123,10 @@ impl SceneRenderer {
             }
 
             self.shadow_views[shadow_view_index].rendered = true;
+            rendered_this_frame += 1;
+            if rendered_this_frame >= MAX_LOCAL_SHADOW_VIEWS_PER_FRAME {
+                break;
+            }
         }
 
         cmd.set_depth_mode(DepthMode::Reverse);
