@@ -24,10 +24,8 @@ impl DescriptorHeap {
         device: ash::Device,
         memory_type_index: u32,
         capacity: u64,
-        alignment: u64,
+        alignment: usize,
     ) -> anyhow::Result<Self> {
-        let alignment = alignment.max(256) as usize;
-
         unsafe {
             let mut allocate_flags = vk::MemoryAllocateFlagsInfo::default()
                 .flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);

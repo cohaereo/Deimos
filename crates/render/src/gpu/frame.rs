@@ -56,7 +56,7 @@ impl FrameContext {
                 device,
                 upload_memory_type_index,
                 64 * mb,
-                descriptor_offset_alignment,
+                descriptor_offset_alignment as usize,
             )
             .context("Failed to allocate DescriptorRing")?,
             secondary,
