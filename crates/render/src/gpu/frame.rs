@@ -55,7 +55,7 @@ impl FrameContext {
             descriptors: DescriptorHeap::new(
                 device,
                 upload_memory_type_index,
-                64 * mb,
+                128 * mb,
                 descriptor_offset_alignment,
             )
             .context("Failed to allocate DescriptorRing")?,

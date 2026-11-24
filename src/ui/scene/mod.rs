@@ -21,12 +21,12 @@ use deimos_render::{
         cascades::CascadeCalculator,
         scene::{DebugPipeline, SceneRenderer},
     },
-    tfx::externs::{self, TextureView, get_global_channel_name},
+    tfx::externs::{self, get_global_channel_name},
     visibility::{ViewVisibility, frustum::Frustum},
 };
 use egui::{
-    Color32, FontId, Image, ImageSource, Rect, Response, RichText, Sense, TextStyle, Ui, UiBuilder,
-    Vec2, Widget, containers::menu::MenuConfig, load::SizedTexture, vec2,
+    AtomExt, Color32, FontId, Image, ImageSource, Rect, Response, RichText, Sense, TextStyle, Ui,
+    UiBuilder, Vec2, Widget, containers::menu::MenuConfig, load::SizedTexture, vec2,
 };
 use glam::{Vec3, Vec4, Vec4Swizzles, vec3, vec4};
 use google_material_symbols::GoogleMaterialSymbols;
@@ -1355,6 +1355,8 @@ impl Scene {
             .text_styles
             .insert(TextStyle::Button, FontId::proportional(16.0));
 
+        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+
         let mut gizmo_count = HashMap::<String, (Option<Icon>, usize)>::default();
 
         for (_entity, (icon, label)) in &mut self.world.query::<(Option<&Icon>, &Label)>() {
@@ -1390,6 +1392,113 @@ impl Scene {
         });
 
         egui::ScrollArea::vertical().show(ui, |ui| {
+            ui.strong("Categories");
+            ui.horizontal_wrapped(|ui| {
+                let category_button_by_label =
+                    |ui: &mut Ui,
+                     hidden_gizmos: &mut HashSet<String>,
+                     icon: &egui::ImageSource<'static>,
+                     labels: &[&str]| {
+                        let number_hidden: usize = labels
+                            .iter()
+                            .map(|l| hidden_gizmos.contains(*l) as usize)
+                            .sum();
+
+                        ui.visuals_mut().button_frame = true;
+                        // if number_hidden == 0 {
+                        //     ui.visuals_mut().widgets.
+                        // }
+
+                        ui.spacing_mut().button_padding = Vec2::splat(2.0);
+                        let resp = ui.selectable_label(
+                            number_hidden == 0,
+                            icon.clone().atom_size(Vec2::splat(42.0)),
+                        );
+                        if resp.clicked() {
+                            for label in labels {
+                                if number_hidden == 0 {
+                                    hidden_gizmos.insert(label.to_string());
+                                } else {
+                                    hidden_gizmos.remove(*label);
+                                }
+                            }
+                        }
+                        resp
+                    };
+
+                let category_button_by_icon =
+                    |ui: &mut Ui,
+                     hidden_gizmos: &mut HashSet<String>,
+                     icon: &egui::ImageSource<'static>,
+                     icon_name: &str| {
+                        let mut labels = HashSet::default();
+                        for (_, (icon, label)) in
+                            self.world.query::<(Option<&Icon>, &Label)>().iter()
+                        {
+                            if icon.map_or("unknown", |i| i.0) == icon_name {
+                                labels.insert(label.0.clone());
+                            }
+                        }
+
+                        let labels = labels.iter().map(|s| s.as_str()).collect_vec();
+
+                        category_button_by_label(ui, hidden_gizmos, icon, &labels)
+                    };
+
+                ui.style_mut().interaction.tooltip_delay = 0.0;
+                category_button_by_label(
+                    ui,
+                    &mut self.hidden_gizmos,
+                    &icons::CATEGORY_DOORS_VENTS,
+                    &["door", "vent", "panel"],
+                )
+                .on_hover_text("Doors/Vents");
+                category_button_by_label(
+                    ui,
+                    &mut self.hidden_gizmos,
+                    &icons::CATEGORY_FAUNA,
+                    &["Felini Unit", "Skrac Flock", "Tick Nest"],
+                )
+                .on_hover_text("Fauna");
+                category_button_by_label(
+                    ui,
+                    &mut self.hidden_gizmos,
+                    &icons::CATEGORY_KEYS,
+                    &[
+                        "Security Tag",
+                        "Access Clearance Code",
+                        "Conveyance Request",
+                    ],
+                )
+                .on_hover_text("Keys");
+                category_button_by_label(
+                    ui,
+                    &mut self.hidden_gizmos,
+                    &icons::CATEGORY_SPAWNS_EXITS,
+                    &["Exfil Site", "Infil Point", "Backfill Point"],
+                )
+                .on_hover_text("Infil/Exfil sites");
+                category_button_by_label(
+                    ui,
+                    &mut self.hidden_gizmos,
+                    &icons::CATEGORY_UESC,
+                    &["UESC teleporter", "UESC Dropship", "Proximity Drone"],
+                )
+                .on_hover_text("UESC");
+
+                category_button_by_icon(
+                    ui,
+                    &mut self.hidden_gizmos,
+                    &icons::TREASURE_CHEST,
+                    "treasure_chest",
+                )
+                .on_hover_text("Chests");
+
+                category_button_by_icon(ui, &mut self.hidden_gizmos, &icons::UNKNOWN, "unknown")
+                    .on_hover_text("Unknown");
+            });
+
+            ui.strong("Items");
             for (label, (icon, count)) in gizmo_count {
                 let icon = icon.map_or(icons::UNKNOWN, |i| icons::from_name(i.0));
 
