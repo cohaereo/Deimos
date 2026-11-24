@@ -11,6 +11,95 @@ use crate::gpu::{
     profiler::FrameProfiler,
 };
 
+/// Represents a frame in flight.
+pub struct FrameContext {
+    fence_value: AtomicU64,
+
+    pub upload: UploadHeap,
+    pub descriptor_pool: vk::DescriptorPool,
+    pub descriptors: DescriptorHeap,
+    pub secondary: SecondaryCommandBuffers,
+    pub profiler: FrameProfiler,
+}
+
+impl FrameContext {
+    pub fn new(
+        device: ash::Device,
+        upload_memory_type_index: u32,
+        descriptor_offset_alignment: u64,
+        queue_family_index: u32,
+        secondary_pool_count: usize,
+        timestamp_period: f32,
+    ) -> anyhow::Result<Self> {
+        let mb = 1024 * 1024;
+        let secondary =
+            SecondaryCommandBuffers::new(&device, queue_family_index, secondary_pool_count)
+                .context("Failed to allocate secondary command buffers")?;
+        let profiler = FrameProfiler::new(&device, timestamp_period)
+            .context("Failed to create frame profiler")?;
+
+        Ok(Self {
+            upload: UploadHeap::new(device.clone(), upload_memory_type_index, 64 * mb)
+                .context("Failed to allocate UploadHeap")?,
+            descriptor_pool: unsafe {
+                device.create_descriptor_pool(
+                    &vk::DescriptorPoolCreateInfo::default()
+                        .max_sets(16384)
+                        .pool_sizes(&[vk::DescriptorPoolSize {
+                            ty: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                            descriptor_count: 512,
+                        }]),
+                    None,
+                )?
+            },
+            descriptors: DescriptorHeap::new(
+                device,
+                upload_memory_type_index,
+                64 * mb,
+                descriptor_offset_alignment,
+            )
+            .context("Failed to allocate DescriptorRing")?,
+            secondary,
+            profiler,
+            fence_value: AtomicU64::new(0),
+        })
+    }
+
+    /// Resets upload rings.
+    ///
+    /// Keep in mind that this does not reset the command list.
+    pub fn begin_frame(&self, device: &ash::Device) {
+        self.upload.reset();
+        self.descriptors.reset();
+        self.secondary.reset();
+        self.profiler.begin_frame();
+
+        unsafe {
+            device
+                .reset_descriptor_pool(
+                    self.descriptor_pool,
+                    vk::DescriptorPoolResetFlags::default(),
+                )
+                .ok();
+        }
+
+        // self.profiler.begin_frame(queue);
+    }
+
+    pub fn wait_for_completion(&self, fence: &GpuFence) -> anyhow::Result<()> {
+        let fence_value = self.fence_value.load(std::sync::atomic::Ordering::Acquire);
+        fence.wait(fence_value, Some(Duration::from_secs(5)))?;
+        Ok(())
+    }
+
+    pub fn signal(&self, fence: &GpuFence, queue: &vk::Queue) -> anyhow::Result<()> {
+        let fence_value = fence.signal(queue)?;
+        self.fence_value
+            .store(fence_value, std::sync::atomic::Ordering::Release);
+        Ok(())
+    }
+}
+
 const MAX_SECONDARY_COMMAND_BUFFERS_PER_POOL: usize = 256;
 
 struct CommandPoolSlot {
@@ -128,94 +217,5 @@ impl Drop for SecondaryCommandBuffers {
                 self.device.destroy_command_pool(slot.pool, None);
             }
         }
-    }
-}
-
-/// Represents a frame in flight.
-pub struct FrameContext {
-    fence_value: AtomicU64,
-
-    pub upload: UploadHeap,
-    pub descriptor_pool: vk::DescriptorPool,
-    pub descriptors: DescriptorHeap,
-    pub secondary: SecondaryCommandBuffers,
-    pub profiler: FrameProfiler,
-}
-
-impl FrameContext {
-    pub fn new(
-        device: ash::Device,
-        upload_memory_type_index: u32,
-        descriptor_offset_alignment: u64,
-        queue_family_index: u32,
-        secondary_pool_count: usize,
-        timestamp_period: f32,
-    ) -> anyhow::Result<Self> {
-        let mb = 1024 * 1024;
-        let secondary =
-            SecondaryCommandBuffers::new(&device, queue_family_index, secondary_pool_count)
-                .context("Failed to allocate secondary command buffers")?;
-        let profiler = FrameProfiler::new(&device, timestamp_period)
-            .context("Failed to create frame profiler")?;
-
-        Ok(Self {
-            upload: UploadHeap::new(device.clone(), upload_memory_type_index, 64 * mb)
-                .context("Failed to allocate UploadHeap")?,
-            descriptor_pool: unsafe {
-                device.create_descriptor_pool(
-                    &vk::DescriptorPoolCreateInfo::default()
-                        .max_sets(16384)
-                        .pool_sizes(&[vk::DescriptorPoolSize {
-                            ty: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-                            descriptor_count: 512,
-                        }]),
-                    None,
-                )?
-            },
-            descriptors: DescriptorHeap::new(
-                device,
-                upload_memory_type_index,
-                64 * mb,
-                descriptor_offset_alignment,
-            )
-            .context("Failed to allocate DescriptorRing")?,
-            secondary,
-            profiler,
-            fence_value: AtomicU64::new(0),
-        })
-    }
-
-    /// Resets upload rings.
-    ///
-    /// Keep in mind that this does not reset the command list.
-    pub fn begin_frame(&self, device: &ash::Device) {
-        self.upload.reset();
-        self.descriptors.reset();
-        self.secondary.reset();
-        self.profiler.begin_frame();
-
-        unsafe {
-            device
-                .reset_descriptor_pool(
-                    self.descriptor_pool,
-                    vk::DescriptorPoolResetFlags::default(),
-                )
-                .ok();
-        }
-
-        // self.profiler.begin_frame(queue);
-    }
-
-    pub fn wait_for_completion(&self, fence: &GpuFence) -> anyhow::Result<()> {
-        let fence_value = self.fence_value.load(std::sync::atomic::Ordering::Acquire);
-        fence.wait(fence_value, Some(Duration::from_secs(5)))?;
-        Ok(())
-    }
-
-    pub fn signal(&self, fence: &GpuFence, queue: &vk::Queue) -> anyhow::Result<()> {
-        let fence_value = fence.signal(queue)?;
-        self.fence_value
-            .store(fence_value, std::sync::atomic::Ordering::Release);
-        Ok(())
     }
 }

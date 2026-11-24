@@ -2,17 +2,18 @@ use std::io::{Cursor, Seek};
 
 use anyhow::Context;
 use deimos_data::{
-    activity::{SActivity, SUnk80808948},
+    activity::{S8080B83E, SActivity, SUnk80808948},
+    hash::{FNV1_BASE, fnv1},
     map::{ComponentData, SBubbleParent, SMapNodeTable},
     pattern::{SComponent, SPattern},
     tag::TagRef,
 };
 use glam::Vec4Swizzles;
-use tiger_parse::{PackageManagerExt, TigerReadable};
+use tiger_parse::{FnvHash, PackageManagerExt, TigerReadable};
 use tiger_pkg::{TagHash, package_manager};
 use tracing::{debug, error, info, warn};
 
-use crate::{transform::Transform, world::pattern::spawn_pattern};
+use crate::{Icon, Label, transform::Transform, world::pattern::spawn_pattern};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ComponentLoadResult {
@@ -71,6 +72,8 @@ where
 
         let component =
             SComponent::read_ds(&mut component_data).context("Failed to read SComponent")?;
+
+        component_data.seek(std::io::SeekFrom::Start(component.definition.offset))?;
 
         match component.definition.resource_type {
             0x8080B1A5 => {
@@ -168,11 +171,37 @@ where
             }
             // 0x8080B831
             0x8080B832 => {
-                // contains ??? (p_point, pg_spline, spline)
+                // contains point groups (pg_spline)
             }
             // 0x8080B83C
             0x8080B83E => {
                 // contains ??? (p_point_*)
+                let point = S8080B83E::read_ds(&mut component_data)?;
+                let e = world.spawn((Transform {
+                    rotation: point.rotation,
+                    translation: point.position.xyz(),
+                    ..Default::default()
+                },));
+
+                const TYPE_RESPAWN: u32 = fnv1("respawn");
+                const TYPE_BACKFILL: u32 = fnv1("backfill");
+                for u in point.unk68 {
+                    component_data.seek(std::io::SeekFrom::Start(u.pointer.offset + 8))?;
+                    let hash = FnvHash::read_ds(&mut component_data)?;
+                    if hash == FNV1_BASE {
+                        continue;
+                    }
+
+                    match hash {
+                        TYPE_RESPAWN => {
+                            world.insert(e, (Label("Infil Point".to_string()), Icon("infil")))
+                        }
+                        TYPE_BACKFILL => {
+                            world.insert(e, (Label("Backfill Point".to_string()), Icon("backfill")))
+                        }
+                        _ => world.insert_one(e, Label(format!("Unknown point 0x{hash:08X}"))),
+                    }?;
+                }
             }
             // 0x8080B89F
             0x8080B8A0 => {

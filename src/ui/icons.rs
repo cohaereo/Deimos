@@ -32,6 +32,8 @@ include_icon!(CRYO_COOLANT, "cryo_coolant.png");
 include_icon!(LOCK, "lock.png");
 include_icon!(SECURITY_CLEARANCE_MONITOR, "security_clearance_monitor.png");
 include_icon!(SCAN_TERMINAL, "scan_terminal.png");
+include_icon!(BACKFILL, "backfill.png");
+include_icon!(INFIL, "infil.png");
 include_icon!(UNKNOWN, "unknown.png");
 
 pub fn from_name(name: &str) -> egui::ImageSource<'static> {
@@ -63,6 +65,8 @@ pub fn from_name(name: &str) -> egui::ImageSource<'static> {
         "treasure_chest" => TREASURE_CHEST,
         "radar" => RADAR,
         "fuse" => FUSE,
+        "backfill" => BACKFILL,
+        "infil" => INFIL,
         _ => UNKNOWN,
     }
 }

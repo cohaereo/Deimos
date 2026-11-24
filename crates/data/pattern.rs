@@ -1,3 +1,4 @@
+use glam::{Quat, Vec4};
 use tiger_parse::{tiger_type, FnvHash, Padding, ResourcePointer, ResourcePointerWithClass};
 use tiger_pkg::TagHash;
 

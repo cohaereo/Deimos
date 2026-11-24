@@ -1,4 +1,7 @@
-use tiger_parse::{tiger_type, FnvHash, NullString, Pointer, ResourcePointer};
+use glam::{Quat, Vec4};
+use tiger_parse::{
+    tiger_type, FnvHash, NullString, Pointer, ResourcePointer, ResourcePointerWithClass,
+};
 use tiger_pkg::TagHash;
 
 use crate::tag::{TagRef, WideHash};
@@ -120,4 +123,29 @@ pub struct Unk80808943 {
     pub file_size: u64,
     #[tiger(offset = 0x20)]
     pub component: TagHash,
+}
+
+#[tiger_type(id = 0x8080B83E, size = 0xF0)]
+pub struct S8080B83E {
+    #[tiger(offset = 0x10)]
+    pub unk10: FnvHash,
+    pub unk14: FnvHash,
+    pub unk18: FnvHash,
+    pub unk1c: FnvHash,
+    pub unk20: FnvHash,
+    pub unk24: FnvHash,
+    pub unk28: FnvHash,
+    pub unk2c: u32,
+    pub id: u64,
+    #[tiger(offset = 0x68)]
+    pub unk68: Vec<S8080B902>,
+    #[tiger(offset = 0x80)]
+    pub rotation: Quat,
+    pub position: Vec4,
+}
+
+#[tiger_type(id = 0x8080B902, size = 0x18)]
+pub struct S8080B902 {
+    #[tiger(offset = 0x10)]
+    pub pointer: ResourcePointerWithClass,
 }
