@@ -1,6 +1,7 @@
 use anyhow::{Context, ensure};
 use deimos_data::tfx::{ExternIndex, ShaderStage};
 use glam::Vec4;
+use itertools::Itertools;
 
 // use crate::tfx::externs::Externs;
 
@@ -333,9 +334,13 @@ impl<'a> DecompilerState<'a> {
                     );
 
                     let cl = get_constants(constant_start as usize..constant_start as usize + 5)
-                        .context("spline4_const")?;
+                        .context("spline4_const")?
+                        .into_iter()
+                        .map(|s| s.replace("  ", "    "))
+                        .collect_vec();
+
                     cached_top = format!(
-                        "<fun>spline4<reset>({}, {}, {}, {}, {}, {})",
+                        "<fun>spline4<reset>(\n  {},\n  {},\n  {},\n  {},\n  {},\n  {}\n)",
                         cached_top, cl[0], cl[1], cl[2], cl[3], cl[4]
                     );
                 }
@@ -347,9 +352,13 @@ impl<'a> DecompilerState<'a> {
                     );
 
                     let cl = get_constants(constant_start as usize..constant_start as usize + 10)
-                        .context("spline8_const")?;
+                        .context("spline8_const")?
+                        .into_iter()
+                        .map(|s| s.replace("  ", "    "))
+                        .collect_vec();
+
                     cached_top = format!(
-                        "<fun>spline8<reset>({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
+                        "<fun>spline8<reset>(\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {}\n)",
                         cached_top,
                         cl[0],
                         cl[1],
@@ -371,9 +380,13 @@ impl<'a> DecompilerState<'a> {
                     );
 
                     let cl = get_constants(constant_start as usize..constant_start as usize + 6)
-                        .context("gradient4_const")?;
+                        .context("gradient4_const")?
+                        .into_iter()
+                        .map(|s| s.replace("  ", "    "))
+                        .collect_vec();
+
                     cached_top = format!(
-                        "<fun>gradient4<reset>({}, {}, {}, {}, {}, {}, {})",
+                        "<fun>gradient4<reset>(\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {}\n)",
                         cached_top, cl[0], cl[1], cl[2], cl[3], cl[4], cl[5]
                     );
                 }
@@ -641,9 +654,13 @@ impl<'a> DecompilerState<'a> {
                     );
 
                     let cl = get_constants(constant_start as usize..constant_start as usize + 11)
-                        .context("unk49_const")?;
+                        .context("unk49_const")?
+                        .into_iter()
+                        .map(|s| s.replace("  ", "    "))
+                        .collect_vec();
+
                     cached_top = format!(
-                        "<fun>unk49<reset>({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
+                        "<fun>unk49<reset>(\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {},\n  {}\n)",
                         cached_top,
                         cl[0],
                         cl[1],

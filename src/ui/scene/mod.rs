@@ -1462,6 +1462,17 @@ impl Scene {
             ui.collapsing("Frame", |ui| {
                 let frame = &mut self.scene_renderer.parent.externs.get_mut().frame;
                 for (label, set) in [
+                    ("unke0", &mut frame.unke0),
+                    ("wind_unk160", &mut frame.wind_unk160),
+                    ("unk170", &mut frame.unk170),
+                    ("wind_unk180", &mut frame.wind_unk180),
+                    ("unk190", &mut frame.unk190),
+                    ("unk1a0", &mut frame.unk1a0),
+                    ("unk1b0", &mut frame.unk1b0),
+                    ("unk1c0", &mut frame.unk1c0),
+                    ("unk1d0", &mut frame.unk1d0),
+                    ("unk1f0", &mut frame.unk1f0),
+                    ("unk210", &mut frame.unk210),
                     ("unk240", &mut frame.unk240),
                     ("unk250", &mut frame.unk250),
                     ("unk260", &mut frame.unk260),

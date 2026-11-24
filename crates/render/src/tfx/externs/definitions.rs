@@ -729,7 +729,7 @@ extern_struct! {
         0xB0 => unkb0: Vec4 > default(vec4(0.00, 0.00, 3.46762, 8.41667)),
         0xC0 => unkc0: Vec4 > default(vec4(0.00, 0.00, 0.00, 0.00)),
         0xD0 => unkd0: Vec4,
-        0xE0 => unke0: Vec4,
+        0xE0 => unke0: Vec4 > default(Vec4::ZERO),
     }
 }
 
