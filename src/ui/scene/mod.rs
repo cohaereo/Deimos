@@ -18,6 +18,7 @@ use deimos_render::{
     gpu::{command_list::CommandList, render_target::RenderTarget},
     renderer::{
         Renderer,
+        atmosphere::SunDirections,
         cascades::CascadeCalculator,
         scene::{DebugPipeline, SceneRenderer},
     },
@@ -236,17 +237,6 @@ impl Scene {
                     }
                 }
 
-                let sun_light_direction = if self.render_mode == RenderMode::Lookdev {
-                    vec3(0.510, 0.317, 0.799).normalize()
-                } else {
-                    vec3(
-                        self.sun_light_angle.to_radians().cos(),
-                        self.sun_light_angle.to_radians().sin(),
-                        self.sun_light_elevation,
-                    )
-                    .normalize()
-                };
-
                 let mut bar_rect = r.rect;
                 bar_rect.set_height(32.0);
                 ui.painter().rect_filled(
@@ -428,10 +418,7 @@ impl Scene {
                     }
                 });
 
-                self.scene_renderer.set_global_channel_by_name(
-                    "sun_light_direction",
-                    sun_light_direction.extend(0.0),
-                );
+                self.update_sun_angles();
 
                 let ssr_enabled = self.scene_renderer.ssr.settings.enabled;
 
@@ -476,6 +463,46 @@ impl Scene {
                     ui.add(egui::Label::new(RichText::new(profiler_results).monospace()).extend());
                 });
             });
+    }
+
+    pub fn update_sun_angles(&mut self) {
+        if self.render_mode == RenderMode::Lookdev {
+            self.scene_renderer.set_global_channel_by_name(
+                "sun_light_direction",
+                vec3(0.510, 0.317, 0.799).extend(0.0),
+            );
+        } else if let Some((_, directions)) = self.world.query::<&SunDirections>().iter().next() {
+            let time_of_day_half = self.time_of_day / 2.0;
+            let a = time_of_day_half.floor() as usize % 1800;
+            let b = time_of_day_half.ceil() as usize % 1800;
+            let t = time_of_day_half.fract();
+
+            let angles = &directions.sun_directions;
+            let va = angles.get(a).copied().unwrap_or_default();
+            let vb = angles.get(b).copied().unwrap_or_default();
+            let sun_direction = va.lerp(vb, t);
+
+            let angles = &directions.atmosphere_directions;
+            let va = angles.get(a).copied().unwrap_or_default();
+            let vb = angles.get(b).copied().unwrap_or_default();
+            let atmos_direction = va.lerp(vb, t);
+
+            self.scene_renderer
+                .set_global_channel_by_name("sun_light_direction", sun_direction);
+
+            self.scene_renderer
+                .set_global_channel_by_name("sun_atmosphere_direction", atmos_direction);
+        } else {
+            let sun_light_direction = vec3(
+                self.sun_light_angle.to_radians().cos(),
+                self.sun_light_angle.to_radians().sin(),
+                self.sun_light_elevation,
+            )
+            .normalize();
+
+            self.scene_renderer
+                .set_global_channel_by_name("sun_light_direction", sun_light_direction.extend(0.0));
+        }
     }
 
     #[profiling::function]

@@ -11,7 +11,7 @@ use tiger_pkg::TagHash;
 use crate::{
     tag::{OptionalTagRef, TagRef, WideHash, WideTag},
     tfx::{
-        atmosphere::SAtmosphereDataComponent,
+        atmosphere::{SAtmosphereDataComponent, S80808349},
         features::{
             cubemap::SCubemapComponent,
             decals::SDecalCollection,
@@ -104,7 +104,8 @@ tiger_variant_enum! {
         SCubemapComponent,
         SUmbraTomeComponent,
         SWaterPlaneComponent,
-        SAtmosphereDataComponent
+        SAtmosphereDataComponent,
+        SSunDataComponent
     }
 }
 
@@ -185,6 +186,16 @@ pub struct S808085E3 {
     pub unk0: u32,
     pub key: FnvHash,
     pub values: Vec<FnvHash>,
+}
+
+#[tiger_type(id = 0x80808346)]
+pub struct SSunDataComponent {
+    pub unk0: OptionalTagRef<S80808349>,
+    pub unk4: u32,
+    pub unk8: u32,
+    pub unkc: TagHash,
+    pub unk10: TagHash,
+    pub unk14: TagHash,
 }
 
 pub struct SComponentDataNode {

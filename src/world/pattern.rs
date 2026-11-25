@@ -11,6 +11,7 @@ use deimos_data::{
     tag::{OptionalTagRef, TagRef},
     tfx::{
         TfxFeatureRenderer,
+        atmosphere::S8080ACD3Variant,
         features::{
             dynamic::SDynamicModelComponent, light::SShadowingLight, statics::SUnk808082D5,
         },
@@ -28,9 +29,13 @@ use deimos_render::{
         dynamic_model::DynamicModel, light::LightRenderer,
         static_instances::StaticInstancesRenderer, terrain_patches::TerrainPatchesRenderer,
     },
-    renderer::{Renderer, atmosphere::AtmosphereData, object::RenderObject},
+    renderer::{
+        Renderer,
+        atmosphere::{AtmosphereData, SunDirections},
+        object::RenderObject,
+    },
 };
-use glam::{Vec3, Vec4Swizzles};
+use glam::{Vec3, Vec4Swizzles, vec4};
 use itertools::multizip;
 use tiger_parse::{PackageManagerExt, TigerReadable};
 use tiger_pkg::package_manager;
@@ -138,6 +143,26 @@ pub fn load_component(
             };
 
             world.insert_one(entity, atmosphere)?;
+        }
+        0x80808344 => {
+            if let Some(ref sun) = *get_component_data!(SSunDataComponent).unk0 {
+                let S8080ACD3Variant::SSunAngles(a0) = &*sun.unk10.unk10;
+                // let SUnk80808ac8Variant::SSunAngles(_a1) = &*sun.unk14.unk10;
+                let atmosphere_directions = if let Some(a2_parent) = &*sun.unk18 {
+                    let S8080ACD3Variant::SSunAngles(a2) = &*a2_parent.unk10;
+                    a2.angles.clone()
+                } else {
+                    vec![vec4(-1.0, -1.0, -1.0, 0.0).normalize(); 3600]
+                };
+
+                world.insert_one(
+                    entity,
+                    SunDirections {
+                        sun_directions: a0.angles.clone(),
+                        atmosphere_directions,
+                    },
+                )?;
+            }
         }
         // 0x80808412 => {
         //     let mut cur = Cursor::new(package_manager().read_tag(component.taghash())?);

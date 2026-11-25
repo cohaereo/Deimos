@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 use deimos_data::tfx::{FixedFunctionState, ShaderStage};
-use glam::vec4;
+use glam::{Vec4, vec4};
 
 use crate::{
     asset::{Handle, texture::Texture},
@@ -22,6 +22,11 @@ pub struct AtmosphereData {
     pub atmosphere_lookup_far_1: Handle<Texture>,
 
     pub atmosphere_lookup_vertical: Handle<Texture>,
+}
+
+pub struct SunDirections {
+    pub sun_directions: Vec<Vec4>,
+    pub atmosphere_directions: Vec<Vec4>,
 }
 
 impl Renderer {
