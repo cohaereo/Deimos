@@ -1,8 +1,8 @@
 pub mod atmosphere;
 pub mod cascades;
-pub mod cortao;
 mod fullscreen_pass;
 pub mod globals;
+pub mod gtao;
 pub mod hdri;
 // pub mod immediate;
 pub mod internal;

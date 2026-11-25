@@ -23,6 +23,7 @@ pub struct Scope {
     // root_signature: d3d12::RootSignature,
     stage_vertex: ScopeStage,
     stage_pixel: ScopeStage,
+    stage_compute: ScopeStage,
 }
 
 impl Scope {
@@ -50,6 +51,13 @@ impl Scope {
                 ShaderStage::Pixel,
             )
             .context("while loading pixel stage")?,
+            stage_compute: ScopeStage::new(
+                gpu,
+                asset_manager,
+                data.stage_compute.clone(),
+                ShaderStage::Compute,
+            )
+            .context("while loading compute")?,
             data,
         })
     }
@@ -61,8 +69,8 @@ impl Scope {
         }
     }
 
-    pub const fn all_stages(&self) -> [&ScopeStage; 2] {
-        [&self.stage_vertex, &self.stage_pixel]
+    pub const fn all_stages(&self) -> [&ScopeStage; 3] {
+        [&self.stage_vertex, &self.stage_pixel, &self.stage_compute]
     }
 
     pub fn stage_by_visibility(&self, visibility: vk::ShaderStageFlags) -> Option<&ScopeStage> {

@@ -33,7 +33,7 @@ use crate::{
     renderer::{
         Renderer,
         cascades::CascadeCalculator,
-        cortao::{CortaoRenderer, apply_ffstate},
+        gtao::GtaoRenderer,
         object::{RenderObject, RenderObjectHandle},
         packet::{FramePacket, RenderPerFrameNode, RenderPerViewNode, SubmitNode, ViewPacket},
         ssr::{SsrConstants, SsrRenderer},
@@ -54,7 +54,7 @@ pub struct SceneRenderer {
 
     pub main_view: ShadedView,
     pub ssr: SsrRenderer,
-    pub cortao: CortaoRenderer,
+    pub gtao: GtaoRenderer,
 
     // TODO(cohae): Dynamically updated shadow views
     pub shadow_views: Vec<ShadowView>,
@@ -80,14 +80,14 @@ impl SceneRenderer {
     pub fn new(parent: Arc<Renderer>) -> anyhow::Result<Self> {
         let main_view = ShadedView::new(&parent.gpu, (1920, 1080))?;
         let ssr = SsrRenderer::new(&parent.gpu, main_view.shaded_read.output_format())?;
-        let cortao = CortaoRenderer::new(&parent.gpu, main_view.output.resolution())?;
+        let gtao = GtaoRenderer::new(&parent, main_view.output.resolution())?;
 
         let mut r = Self {
             frame_packet: FramePacket::default(),
             main_view,
             settings: ViewSettings::default(),
             ssr,
-            cortao,
+            gtao,
             shadow_views: Vec::new(),
             global_channels: parent.globals.channels.default_values(),
             unk5e_channels: [Vec4::ONE; 256],
@@ -232,14 +232,14 @@ impl SceneRenderer {
         let _scope = gpu.profiler_scope(cmd, "render_main_view");
         self.parent.externs.bump_generation();
 
-        if self.cortao.resolution() != self.main_view.output.resolution() {
-            let settings = self.cortao.settings;
-            match CortaoRenderer::new(gpu, self.main_view.output.resolution()) {
-                Ok(mut cortao) => {
-                    cortao.settings = settings;
-                    self.cortao = cortao;
+        if self.gtao.resolution() != self.main_view.output.resolution() {
+            let settings = self.gtao.settings;
+            match GtaoRenderer::new(&self.parent, self.main_view.output.resolution()) {
+                Ok(mut gtao) => {
+                    gtao.settings = settings;
+                    self.gtao = gtao;
                 }
-                Err(e) => error!("Failed to resize CORTAO buffers: {e:?}"),
+                Err(e) => error!("Failed to resize GTAO buffers: {e:?}"),
             }
         }
 
@@ -594,11 +594,11 @@ impl SceneRenderer {
             cmd.end_rendering();
         }
 
-        if self.cortao.settings.enabled
+        if self.gtao.settings.enabled
             && debug_pipeline
                 .is_some_and(|pipeline| pipeline.is_shaded() || pipeline == DebugPipeline::LookDev)
         {
-            let _scope = self.parent.gpu.profiler_scope(cmd, "submit_cortao");
+            let _scope = self.parent.gpu.profiler_scope(cmd, "submit_ao");
 
             self.main_view
                 .gbuffer
@@ -609,12 +609,10 @@ impl SceneRenderer {
                 .normal
                 .transition(cmd, IMAGE_STATE_COMPUTE_READ);
 
-            let cortao_result = self.cortao.run(
+            let ao_result = self.gtao.run(
                 cmd,
                 self.main_view.gbuffer.depth_read.depth_view(),
                 self.main_view.gbuffer.normal.view(),
-                self.main_view.world_to_camera,
-                self.main_view.camera_to_projective,
                 Camera::NEAR,
             );
 
@@ -627,8 +625,8 @@ impl SceneRenderer {
                 .normal
                 .transition(cmd, IMAGE_STATE_SHADER_READ);
 
-            if let Err(e) = cortao_result {
-                error!("Failed to submit CORTAO passes: {e:?}");
+            if let Err(e) = ao_result {
+                error!("Failed to submit AO passes: {e:?}");
             } else {
                 self.main_view
                     .postprocess
@@ -637,7 +635,7 @@ impl SceneRenderer {
                     .shaded_read
                     .transition(cmd, IMAGE_STATE_COLOR_ATTACHMENT);
 
-                cmd.set_ffstate(apply_ffstate());
+                cmd.set_ffstate(FixedFunctionState::ZERO);
                 cmd.flush_states();
                 cmd.set_input_topology(PrimitiveType::TriangleStrip);
                 cmd.set_input_layout(0);
@@ -652,8 +650,8 @@ impl SceneRenderer {
                     vk::RenderingFlags::empty(),
                 );
 
-                if let Err(e) = self.cortao.apply(cmd, self.main_view.postprocess.view()) {
-                    error!("Failed to submit CORTAO apply pass: {e:?}");
+                if let Err(e) = self.gtao.apply(cmd, self.main_view.postprocess.view()) {
+                    error!("Failed to submit AO apply pass: {e:?}");
                 }
 
                 cmd.end_rendering();

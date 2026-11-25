@@ -409,11 +409,11 @@ impl DynamicCore {
                     extern_index,
                     offset,
                 } => {
-                    if let Some(view) = cmd
+                    let value = cmd
                         .externs
-                        .get_extern_value::<TextureView>(*extern_index, *offset as usize)
-                        .and_then(|v| v.get_srv())
-                    {
+                        .get_extern_value::<TextureView>(*extern_index, *offset as usize);
+                    let srv = value.and_then(|v| v.get_srv());
+                    if let Some(view) = srv {
                         cmd.set_shader_resource_view(self.stage, *slot, Some(view));
                     } else {
                         match cmd.gpu().magic_textures.get_texture(

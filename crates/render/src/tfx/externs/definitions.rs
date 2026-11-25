@@ -1573,3 +1573,46 @@ extern_struct! {
         0x20 => unk20: Vec4,
     }
 }
+
+extern_struct! {
+    struct XegtaoPrefilter("xegtao_prefilter") {
+        0x00 => depth: TextureView,
+        0x08 => stencil: TextureView,
+        0x10 => out_depth_mip0: Uav,
+        0x18 => out_depth_mip1: Uav,
+        0x20 => out_depth_mip2: Uav,
+        0x28 => out_depth_mip3: Uav,
+        0x30 => out_depth_mip4: Uav,
+        0x38 => packed_edges: Uav,
+        0x40 => viewport: Vec4,
+        0x50 => depth_linearize: Vec4,
+        0x60 => effect_radius: f32 > default(0.5),
+        0x64 => falloff_range: f32 > default(0.615),
+    }
+}
+
+extern_struct! {
+    struct XegtaoMain("xegtao_main") {
+        0x08 => depth_mips: TextureView,
+        0x10 => normals: TextureView,
+        0x18 => out_ao: Uav,
+        0x20 => viewport: Vec4,
+        0x40 => effect_radius: f32 > default(0.5),
+        0x44 => falloff_range: f32 > default(0.615),
+        0x48 => thin_occluder_scale: f32 > default(1.0),
+        0x4C => sample_distribution_power: f32 > default(2.0),
+        0x50 => noise_index: f32 > default(0.0),
+        0x54 => intensity: f32 > default(1.0),
+    }
+}
+
+extern_struct! {
+    struct XegtaoDenoise("xegtao_denoise") {
+        0x00 => src_ao: TextureView,
+        0x08 => packed_edges: TextureView,
+        0x10 => out_final: Uav,
+        0x20 => viewport: Vec4,
+        0x30 => denoise_blur_beta: f32 > default(1.2),
+        0x34 => intensity: f32 > default(1.0),
+    }
+}

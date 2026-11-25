@@ -10,17 +10,12 @@ const RASTER_SHADERS: &[&str] = &[
     "generate_shadow_mask",
     "immediate",
     "ssr",
-    "cortao_apply",
+    "gtao_apply",
     "overdraw",
     "sky_mask",
 ];
 
-const COMPUTE_SHADERS: &[&str] = &[
-    "cortao_prepass",
-    "cortao_main",
-    "cortao_filter",
-    "cortao_temporal",
-];
+const COMPUTE_SHADERS: &[&str] = &[];
 
 fn main() {
     println!("cargo:rerun-if-changed={}", SHADER_DIR);

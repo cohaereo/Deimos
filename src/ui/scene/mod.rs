@@ -810,9 +810,9 @@ impl Scene {
             render_stages: RenderStageSubscription::STANDARD_VIEW,
         };
 
-        // TODO(cohae): CORTAO does support orthographic views, but that needs an extra shader variant
+        // TODO(cohae): GTAO does support orthographic views, but that needs an extra shader variant
         if is_orthographic {
-            self.scene_renderer.cortao.settings.enabled = false;
+            self.scene_renderer.gtao.settings.enabled = false;
         }
 
         {
@@ -1312,7 +1312,7 @@ impl Scene {
         }
 
         ui.checkbox(
-            &mut self.scene_renderer.cortao.settings.enabled,
+            &mut self.scene_renderer.gtao.settings.enabled,
             "Ambient Occlusion",
         )
         .setting_description_tooltip("Enables ambient occlusion.", PerformanceImpact::Medium);

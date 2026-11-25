@@ -196,6 +196,13 @@ pub struct FixedFunctionState {
 }
 
 impl FixedFunctionState {
+    pub const ZERO: Self = Self {
+        blend_state: 0x80,
+        depth_stencil_state: 0x80,
+        rasterizer_state: 0x80,
+        depth_bias_state: 0x80,
+    };
+
     pub fn new(
         blend_state: Option<usize>,
         depth_stencil_state: Option<usize>,

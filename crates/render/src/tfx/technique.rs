@@ -290,6 +290,103 @@ impl Technique {
     }
 }
 
+pub struct ComputeTechnique {
+    pub tag: TagHash,
+    pub data: STechnique,
+    pub layout: TechniqueLayout,
+    pub stage: TechniqueStage,
+    pub pipeline: vk::Pipeline,
+}
+
+impl ComputeTechnique {
+    pub fn load(
+        asset_manager: &Arc<AssetManager>,
+        gpu: &Arc<Gpu>,
+        hash: TagHash,
+    ) -> anyhow::Result<Box<Self>> {
+        let data: STechnique = package_manager()
+            .read_tag_struct(hash)
+            .context("Failed to read technique data")?;
+
+        if !matches!(data.bind_mode, TechniqueBindMode::Compute) {
+            anyhow::bail!("Technique {hash} is not a compute technique");
+        }
+
+        let stage = TechniqueStage::new(
+            asset_manager,
+            gpu,
+            &data,
+            data.shader_compute.clone(),
+            ShaderStage::Compute,
+        )
+        .context("while loading compute stage")?;
+
+        let (pipeline, layout) = {
+            let mut cache = gpu.pipeline_cache.write();
+            cache
+                .get_or_create_compute(data.shader_compute.shader)
+                .context("while creating compute pipeline")?
+        };
+
+        Ok(Box::new(Self {
+            tag: hash,
+            data,
+            layout,
+            stage,
+            pipeline,
+        }))
+    }
+    pub fn bind(&self, cmd: &mut CommandList) -> anyhow::Result<()> {
+        self.stage
+            .core
+            .prepare(cmd, None)
+            .context("while preparing compute stage")?;
+
+        let gpu = cmd.gpu().clone();
+        let mut offsets = [0u64; 8];
+        for set_index in 0..self.layout.set_layouts.len() {
+            let size = self.layout.set_sizes[set_index];
+            if size == 0 {
+                continue;
+            }
+
+            let offset = gpu.frame().descriptors.alloc(size)?;
+            offsets[set_index] = offset as vk::DeviceSize;
+
+            Technique::write_set(
+                &gpu,
+                ShaderStage::Compute,
+                &self.stage.shader_info.slots,
+                set_index as u32,
+                &self.layout.binding_offsets[set_index],
+                gpu.frame().descriptors.ptr_at(offset),
+                cmd,
+            );
+        }
+
+        cmd.bind_descriptor_buffer();
+        cmd.set_compute_descriptor_buffer_offsets(
+            self.layout.pipeline_layout,
+            0,
+            &self.layout.set_layouts,
+            &offsets,
+        );
+        cmd.bind_compute_pipeline(self.pipeline);
+
+        Ok(())
+    }
+
+    pub fn dispatch(&self, cmd: &mut CommandList, group_counts: [u32; 3]) -> anyhow::Result<()> {
+        self.bind(cmd)?;
+        cmd.dispatch(group_counts);
+        Ok(())
+    }
+
+    pub fn is_loaded(&self) -> bool {
+        self.stage.core.all_textures_loaded()
+    }
+}
+
 pub struct TechniqueStage {
     pub core: DynamicCore,
     pub stage: vk::ShaderStageFlags,

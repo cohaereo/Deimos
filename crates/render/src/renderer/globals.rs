@@ -11,7 +11,10 @@ use tiger_pkg::{TagHash, package_manager};
 use crate::{
     asset::{AssetManager, texture::Texture},
     gpu::Gpu,
-    tfx::{scope::Scope, technique::Technique},
+    tfx::{
+        scope::Scope,
+        technique::{ComputeTechnique, Technique},
+    },
 };
 
 lazy_static! {
@@ -55,6 +58,7 @@ lazy_static! {
 pub struct RenderGlobals {
     pub scopes: GlobalScopes,
     pub pipelines: GlobalPipelines,
+    pub compute: GlobalComputePipelines,
     pub textures: GlobalTextures,
     pub channels: SRenderGlobalsGlobalChannels,
     // pub unk34: SUnk8080822d,
@@ -66,6 +70,7 @@ impl RenderGlobals {
         Ok(Self {
             scopes: GlobalScopes::load(gpu, asset_manager, globs),
             pipelines: GlobalPipelines::load(asset_manager, gpu, globs),
+            compute: GlobalComputePipelines::load(asset_manager, gpu, globs),
             textures: GlobalTextures::load(gpu, globs)?,
             channels: globs.global_channels.0.clone(),
             // unk34: globs.unk34.0.clone(),
@@ -266,6 +271,42 @@ tfx_global_pipelines! {
     water_reflection_healing,
     water_reflection_resolve,
     water_reflection_uv_healing
+}
+
+macro_rules! tfx_global_compute_pipelines {
+    ($($name:ident),*) => {
+        #[allow(non_snake_case)]
+        pub struct GlobalComputePipelines {
+            $(
+                pub $name: Box<ComputeTechnique>,
+            )*
+        }
+
+
+        impl GlobalComputePipelines {
+            pub fn load(asset_manager: &Arc<AssetManager>, gpu: &Arc<Gpu>, globals: &SRenderGlobalsData) -> Self {
+                let techniques: HashMap<String, TagHash> = globals.pipelines.iter().map(|p| (p.name.to_string(), p.technique)).collect();
+
+                Self {
+                    $(
+                        $name: ComputeTechnique::load(
+                            asset_manager,
+                            gpu,
+                            *techniques.get(stringify!($name))
+                                .expect(&format!("Compute technique {} does not exist", stringify!($name)))
+                        )
+                        .unwrap_or_else(|e| panic!("Failed to read global compute pipeline technique {}: {e:?}", stringify!($name))),
+                    )*
+                }
+            }
+        }
+    };
+}
+
+tfx_global_compute_pipelines! {
+    xegtao_prefilter,
+    xegtao_main_high_quality,
+    xegtao_denoise
 }
 
 impl GlobalPipelines {

@@ -106,7 +106,10 @@ extern_container! {
         texture_camera_downsample: TextureCameraDownsample,
         occlusion_culling_reproject_depth: OcclusionCullingReprojectDepth,
         occlusion_culling_visibility_testing: OcclusionCullingVisibilityTesting,
-        variable_rate_shading: VariableRateShading
+        variable_rate_shading: VariableRateShading,
+        xegtao_prefilter: XegtaoPrefilter,
+        xegtao_main: XegtaoMain,
+        xegtao_denoise: XegtaoDenoise
     }
 }
 
