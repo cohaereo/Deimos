@@ -17,6 +17,8 @@ macro_rules! extern_container {
             pub unk5e_frequency: [AtomicUsize; 256],
             pub unk5e_ids: Vec<u32>,
 
+            pub unk_sequencer_values: [Vec4; 256],
+
             generation: AtomicU64,
         }
 
@@ -109,6 +111,8 @@ macro_rules! extern_container {
                     unk5e,
                     unk5e_frequency: [const { AtomicUsize::new(0) }; 256],
                     unk5e_ids,
+
+                    unk_sequencer_values: [Vec4::ZERO; 256],
 
                     generation: AtomicU64::new(1),
                 };

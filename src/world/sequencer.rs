@@ -1,9 +1,11 @@
-use alkahest_render::{Renderer, tfx::sequencer_vm::global_channel::GlobalChannelExpression};
-use egui::ahash::HashSet;
+use ahash::HashSet;
+use deimos_render::tfx::{
+    externs::ExternContainer, sequencer_vm::global_channel::GlobalChannelExpression,
+};
 
-pub fn s_evaluate_global_channel_expressions(world: &hecs::World) {
+pub fn s_evaluate_global_channel_expressions(world: &hecs::World, externs: &mut ExternContainer) {
     for (_entity, gce) in world.query::<&mut GlobalChannelExpression>().iter() {
-        gce.evaluate(Renderer::instance().externs.get_mut());
+        gce.evaluate(externs);
     }
 }
 

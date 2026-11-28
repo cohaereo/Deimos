@@ -24,7 +24,7 @@ use crate::{
     gpu::{command_list::ConstantBufferView, render_target::DepthBuffer},
     renderer::{
         Renderer,
-        atmosphere::{AtmosphereData, SunDirections},
+        atmosphere::AtmosphereData,
         packet::ViewPacket,
         scene::{SceneRenderer, ShadowView},
     },

@@ -280,7 +280,7 @@ extern_struct! {
         0x150 => unk150: Vec4,
         0x160 => unk160: f32 > default(-0.97563),
         0x164 => unk164: f32 > default(0.00386),
-        0x170 => unk170: f32 > default(0.01), // Water atmosphere lookup scale 1
+        0x170 => unk170: f32 > default(0.0),
         0x174 => unk174: f32 > default(0.0), // Atmosphere fog related
         0x178 => unk178: f32,
         0x17C => unk17c: f32,
@@ -729,7 +729,8 @@ extern_struct! {
         0xB0 => unkb0: Vec4 > default(vec4(0.00, 0.00, 3.46762, 8.41667)),
         0xC0 => unkc0: Vec4 > default(vec4(0.00, 0.00, 0.00, 0.00)),
         0xD0 => unkd0: Vec4,
-        0xE0 => unke0: Vec4 > default(Vec4::ZERO),
+        // x channel < 0.50 uses the atmosphere for transparent objects
+        0xE0 => unke0: Vec4 > default(Vec4::ONE),
     }
 }
 
@@ -793,8 +794,8 @@ extern_struct! {
 
 extern_struct! {
     struct DecalSetTransform("decal_set_transform") {
-        0x00 => unk00: Vec4 > default(Vec4::W),
-        0x10 => unk10: Vec4 > default(Vec4::W),
+        0x00 => unk00: Vec4 > default(Vec4::ZERO), // Offset
+        0x10 => unk10: Vec4 > default(Vec4::W), // Rotation?
     }
 }
 

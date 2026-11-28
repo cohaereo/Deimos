@@ -41,7 +41,7 @@ impl Default for SsrSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            intensity: 1.5,
+            intensity: 1.0,
             max_distance: 250.0,
             thickness: 0.04,
             max_steps: 20,

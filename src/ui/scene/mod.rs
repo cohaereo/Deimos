@@ -42,6 +42,7 @@ use crate::{
         scene::controller::CameraController,
         util::{ExternalDataWidgetExt, UiExt, format_bytes, remap, step},
     },
+    world::sequencer::{s_evaluate_global_channel_expressions, s_get_all_global_channel_ids},
 };
 
 pub mod controller;
@@ -74,6 +75,7 @@ pub struct Scene {
     // UI
     keep_settings_open: bool,
     show_channel_editor: bool,
+    automate_channels: bool,
     only_show_used_channels: bool,
     draw_gizmos: bool,
     draw_gizmo_labels: bool,
@@ -117,6 +119,7 @@ impl Scene {
             last_frame_time: Instant::now(),
             keep_settings_open: false,
             show_channel_editor: false,
+            automate_channels: true,
             only_show_used_channels: true,
             draw_gizmos: false,
             draw_gizmo_labels: true,
@@ -583,7 +586,15 @@ impl Scene {
 
         {
             let ext = self.renderer.externs.get_mut();
+
             ext.globals = self.scene_renderer.global_channels;
+            if self.automate_channels {
+                let ext = self.renderer.externs.get_mut();
+                ext.unk_sequencer_values[0] = Vec4::splat(self.time_of_day / 3600.0);
+                s_evaluate_global_channel_expressions(&self.world, ext);
+                self.scene_renderer.global_channels = ext.globals;
+            }
+
             ext.unk5e = self.scene_renderer.unk5e_channels;
 
             let global_tex = &self.renderer.globals.textures;
@@ -738,6 +749,45 @@ impl Scene {
                 unkc0: vec4(0.00333, -2.33333, 0.00, 0.00),
                 ..Default::default()
             };
+
+            // TODO(cohae): Most of these need to be verified, currently they are just shifted +0x70 from pre-BL to post-BL, and then +0x10 from post-BL to Marathon
+            ext.atmosphere.unk110 = ext.get_global_channel_by_name("sun_light_direction"); // could be shifted or not, covering both likely cases just to be sure for now :)
+            ext.atmosphere.unk130 = ext.get_global_channel_by_name("sun_light_direction");
+
+            // // Sun
+            // ext.atmosphere.unk150 = ext.get_global_channel_by_id(0x56007c7);
+            // ext.atmosphere.unk160 = ext.get_global_channel_by_id(0x4aa1bef5).x;
+            // ext.atmosphere.unk164 = ext.get_global_channel_by_id(0x9859daf1).x;
+            // // ext.atmosphere.unk158 = ext.get_global_channel_by_id(0xc876108a).x;
+            // // ext.atmosphere.unk15c = ext.get_global_channel_by_id(0xe111d856).x;
+            // ext.atmosphere.unk170 = ext.get_global_channel_by_id(0xf853533c).x;
+
+            // Fog
+            ext.atmosphere.unk174 = ext.get_global_channel_by_id(0xed4bb08a).x;
+            ext.atmosphere.unk178 = ext.get_global_channel_by_id(0x9e769ed2).x;
+            ext.atmosphere.unk17c = ext.get_global_channel_by_id(0x49fbbce1).x;
+            ext.atmosphere.unk180 = ext.get_global_channel_by_id(0x94d8ecdc).x;
+            // ext.atmosphere.unk174 = ext.get_global_channel_by_id(0xbd2c7fe8).x;
+            ext.atmosphere.unk190 = ext.get_global_channel_by_id(0x9ec7a5e8);
+            ext.atmosphere.unk1a0 = ext.get_global_channel_by_id(0xb630810b).x;
+            ext.atmosphere.unk1a4 = ext.get_global_channel_by_id(0x3eeacb23).x;
+            ext.atmosphere.unk1a8 = ext.get_global_channel_by_id(0x7e92eb31).x;
+            // ext.atmosphere.unk19c = ext.get_global_channel_by_id(0x9f4cb78f).x;
+
+            // ext.atmosphere.unk1a0 = ext.get_global_channel_by_id(0x3e9cb6ed);
+            // ext.atmosphere.unk1b0 = ext.get_global_channel_by_id(0x5fc9836).x;
+            ext.atmosphere.unk1c4 = ext.get_global_channel_by_id(0xe283fbe0).x;
+            ext.atmosphere.unk1c8 = ext.get_global_channel_by_id(0x5f3b8491).x;
+            ext.atmosphere.unk1cc = ext.get_global_channel_by_id(0x79f2e305).x;
+            ext.atmosphere.unk1d0 = ext.get_global_channel_by_id(0x62e4542e).x;
+            ext.atmosphere.unk1d4 = ext.get_global_channel_by_id(0x949768cf).x;
+            ext.atmosphere.unk1e0 = ext.get_global_channel_by_id(0xd9a2d8a3);
+            ext.atmosphere.unk1f0 = ext.get_global_channel_by_id(0xd8281393).x;
+            ext.atmosphere.unk1f4 = ext.get_global_channel_by_id(0x4da73ca7).x;
+            ext.atmosphere.unk1f8 = ext.get_global_channel_by_id(0xe685c537).x;
+            ext.atmosphere.unk1fc = ext.get_global_channel_by_id(0xe4a1bf60).x;
+            // ext.atmosphere.unk1f0 = ext.get_global_channel_by_id(0x63d92f7).x;
+            // ext.atmosphere.unk1f4 = ext.get_global_channel_by_id(0x49864a42).x;
 
             self.renderer
                 .globals
@@ -1794,7 +1844,9 @@ impl Scene {
                 }
             });
 
+            let automated_ids = s_get_all_global_channel_ids(&self.world);
             ui.collapsing("Global Channels", |ui| {
+                ui.checkbox(&mut self.automate_channels, "Automation");
                 for (i, channel) in self.scene_renderer.global_channels.iter_mut().enumerate() {
                     let frequency =
                         self.renderer.externs.global_channel_frequency[i].load(Ordering::Relaxed);
@@ -1806,8 +1858,7 @@ impl Scene {
                     let Some(channel_id) = self.renderer.externs.global_ids.get(i) else {
                         continue;
                     };
-                    // let is_automated = automated_ids.contains(channel_id);
-                    let is_automated = false;
+                    let is_automated = automated_ids.contains(channel_id) && self.automate_channels;
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         if let Some(name) = get_global_channel_name(*channel_id) {

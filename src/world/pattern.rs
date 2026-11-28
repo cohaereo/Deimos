@@ -5,7 +5,7 @@ use std::{
 
 use anyhow::Context;
 use deimos_data::{
-    hash::FNV1_BASE,
+    hash::{FNV1_BASE, fnv1},
     map::{ComponentData, S808085E3},
     pattern::{SComponent, SInvestmentItemPickupComponent, SPattern, SPingableComponent},
     tag::{OptionalTagRef, TagRef},
@@ -16,6 +16,7 @@ use deimos_data::{
             dynamic::SDynamicModelComponent, light::SShadowingLight, statics::SUnk808082D5,
         },
         geometry::AxisAlignedBBox,
+        sequencer::{SSequence, SUnk808091f1Variant},
     },
 };
 use deimos_ecs::{
@@ -34,6 +35,7 @@ use deimos_render::{
         atmosphere::{AtmosphereData, SunDirections},
         object::RenderObject,
     },
+    tfx::sequencer_vm::global_channel::GlobalChannelExpression,
 };
 use glam::{Vec3, Vec4Swizzles, vec4};
 use itertools::multizip;
@@ -540,6 +542,51 @@ pub fn load_component(
                 _ => {}
             }
             world.insert_one(entity, item)?;
+        }
+        0x8080B69A => {
+            let mut cur = Cursor::new(package_manager().read_tag(component.taghash())?);
+            cur.seek(SeekFrom::Start(component.definition.offset))?;
+
+            let seq = SSequence::read_ds(&mut cur)?;
+            for g in seq.m_flow_nodes.iter().chain(seq.m_work_nodes.iter()) {
+                match &*g.owner_pointer {
+                    // TODO(cohae): Not all channels in a sequence are global channels, but we have no way of determining which/how these channels are assigned to global channels
+                    SUnk808091f1Variant::SSequenceSetChannel(c) => {
+                        let r = &seq.m_channel_providers[c.channel_provider as usize];
+                        if r.unk30 == fnv1("global_ambient_intensity") {
+                            warn!("TODO: Skipping global_ambient_intensity channel");
+                            continue;
+                        }
+                        world.spawn((GlobalChannelExpression {
+                            channel_id: r.unk30,
+                            bytecode: c.bytecode.clone(),
+                            bytecode_constants: c.bytecode_constants.clone(),
+                        },));
+                    }
+                    SUnk808091f1Variant::Unknown {
+                        class: _,
+                        offset: _,
+                    } => {
+                        // warn!(
+                        //     "Unknown sequence class: {:08X} at offset: {:#X} in {}",
+                        //     class,
+                        //     offset,
+                        //     entity_data.component
+                        // );
+                    }
+                    _ => {
+                        debug!("Unimplemented SUnk808091f1Variant: {g:?}");
+                    }
+                }
+            }
+
+            // for (i, v) in globals.unk1f8.iter().enumerate() {
+            //     println!(
+            //         "{i}: 0x{:08X} ({:?})",
+            //         v.unk30,
+            //         get_global_channel_name(v.unk30)
+            //     );
+            // }
         }
         _u => return Ok(ComponentLoadResult::Skipped),
     }

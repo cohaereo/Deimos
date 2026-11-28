@@ -94,42 +94,42 @@ impl SceneRenderer {
             parent,
         };
 
-        r.set_global_channel_by_name("sun_intensity", Vec4::splat(3.0));
-        r.set_global_channel_by_name("cubemap_sky_intensity", Vec4::splat(0.4));
-        r.set_global_channel_by_name("global_cubemap_intensity", Vec4::splat(0.5));
+        // r.set_global_channel_by_name("sun_intensity", Vec4::splat(3.0));
+        // r.set_global_channel_by_name("cubemap_sky_intensity", Vec4::splat(0.4));
+        // r.set_global_channel_by_name("global_cubemap_intensity", Vec4::splat(0.5));
 
-        r.set_global_channel_by_name("global_ambient_intensity", Vec4::splat(3.0));
-        r.set_global_channel_by_name("sun_direct_intensity", Vec4::splat(2.5));
-        r.set_global_channel_by_name("fog_decay_color", Vec4::splat(0.1));
+        r.set_global_channel_by_name("global_ambient_intensity", Vec4::splat(0.25));
+        // r.set_global_channel_by_name("sun_direct_intensity", Vec4::splat(2.5));
+        // r.set_global_channel_by_name("fog_decay_color", Vec4::splat(0.1));
         r.set_global_channel_by_id(0xE16B6B6B, Vec4::splat(5000.0));
-        r.set_global_channel_by_id(0x462A7037, Vec4::splat(0.0)); // >0 causes moss to glow?
-        r.set_global_channel_by_id(0xCF70AC7C, Vec4::splat(0.0)); // something about transmission
-        r.set_global_channel_by_id(0x07806276, Vec4::splat(0.15)); // fixes missing lights, but turning it up also dims transparent objects
+        // r.set_global_channel_by_id(0x462A7037, Vec4::splat(0.0)); // >0 causes moss to glow?
+        // r.set_global_channel_by_id(0xCF70AC7C, Vec4::splat(0.0)); // something about transmission
+        // r.set_global_channel_by_id(0x07806276, Vec4::splat(0.15)); // fixes missing lights, but turning it up also dims transparent objects
 
-        r.set_global_channel_by_id(0x2C538179, Vec4::splat(0.1)); // dims some very bright sky objects
-        r.set_global_channel_by_id(0x2E538443, Vec4::splat(1.0)); // fixes marathon/planet rings not appearing
+        // r.set_global_channel_by_id(0x2C538179, Vec4::splat(0.1)); // dims some very bright sky objects
+        // r.set_global_channel_by_id(0x2E538443, Vec4::splat(1.0)); // fixes marathon/planet rings not appearing
 
-        // # Cubemaps
-        // Controls cubemap reflectivity
-        r.set_global_channel_by_id(0xCF70AC7C, Vec4::splat(0.0));
-        r.set_global_channel_by_id(0x471E28F2, Vec4::splat(0.5));
+        // // # Cubemaps
+        // // Controls cubemap reflectivity
+        // r.set_global_channel_by_id(0xCF70AC7C, Vec4::splat(0.0));
+        // r.set_global_channel_by_id(0x471E28F2, Vec4::splat(0.5));
 
-        // # Lights
-        // Fixes some deferred lights not showing up
-        r.set_global_channel_by_id(0xECA86879, Vec4::splat(1.0));
-        r.set_global_channel_by_id(0xECA8687A, Vec4::splat(1.0));
-        r.set_global_channel_by_id(0xECA8687B, Vec4::splat(1.0));
-        r.set_global_channel_by_id(0xECA8687C, Vec4::splat(1.0));
-        r.set_global_channel_by_id(0xECA8687D, Vec4::splat(1.0));
-        r.set_global_channel_by_id(0xECA8687E, Vec4::splat(1.0));
-        r.set_global_channel_by_id(0xECA8687F, Vec4::splat(1.0));
-        r.set_global_channel_by_id(0xECA86870, Vec4::splat(1.0));
+        // // # Lights
+        // // Fixes some deferred lights not showing up
+        // r.set_global_channel_by_id(0xECA86879, Vec4::splat(1.0));
+        // r.set_global_channel_by_id(0xECA8687A, Vec4::splat(1.0));
+        // r.set_global_channel_by_id(0xECA8687B, Vec4::splat(1.0));
+        // r.set_global_channel_by_id(0xECA8687C, Vec4::splat(1.0));
+        // r.set_global_channel_by_id(0xECA8687D, Vec4::splat(1.0));
+        // r.set_global_channel_by_id(0xECA8687E, Vec4::splat(1.0));
+        // r.set_global_channel_by_id(0xECA8687F, Vec4::splat(1.0));
+        // r.set_global_channel_by_id(0xECA86870, Vec4::splat(1.0));
 
         r.set_unk5e_channel_by_id(0xA12171A8, Vec4::ZERO); // 1 = night time? seems to mostly turn on lanterns
 
         // # Atmosphere
-        r.set_global_channel_by_id(0x9C121522, vec4(0.0, 0.0, 0.0, 1.0));
-        r.set_global_channel_by_id(0xF853533C, vec4(0.0, 0.0, 0.0, 0.0));
+        // r.set_global_channel_by_id(0x9C121522, vec4(0.0, 0.0, 0.0, 1.0));
+        // r.set_global_channel_by_id(0xF853533C, vec4(0.0, 0.0, 0.0, 0.0));
 
         Ok(r)
     }

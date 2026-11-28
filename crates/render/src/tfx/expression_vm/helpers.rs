@@ -325,6 +325,96 @@ pub fn bytecode_op_spline8_chain_const(
 }
 
 // TODO(cohae): Fuzztest against original SIMD code
+pub fn bytecode_op_24(v15: Vec4) -> Vec4 {
+    #[allow(non_snake_case)]
+    unsafe {
+        use std::arch::x86_64::*;
+        let v15 = __m128::from(v15);
+        let xmmword_7FF6308FFF50 = __m128::from(Vec4::splat(0.25));
+        let xmmword_7FF6309035D0 = _mm_set1_epi32(0x7FFFFFFF);
+        let xmmword_7FF630908220 = _mm_set1_epi32(0x4B000000);
+        let xmmword_7FF63090E210 = __m128::from(Vec4::splat(0.225));
+        let xmmword_7FF63090E260 = __m128::from(Vec4::splat(0.775));
+        let xmmword_7FF63090E2D0 = __m128::from(Vec4::splat(8.0));
+        let xmmword_7FF63090E350 = __m128::from(Vec4::splat(-16.0));
+        let xmmword_7FF631703720 = __m128::from(Vec4::splat(0.0001));
+
+        let v87 = _mm_add_ps(xmmword_7FF6308FFF50, v15);
+        let v88 = _mm_cmpgt_epi32(
+            xmmword_7FF630908220,
+            _mm_and_si128(xmmword_7FF6309035D0, _mm_cvtps_epi32(v15)),
+        );
+        let v89 = _mm_cmpgt_epi32(
+            xmmword_7FF630908220,
+            _mm_and_si128(xmmword_7FF6309035D0, _mm_cvtps_epi32(v87)),
+        );
+        let v90 = _mm_sub_ps(
+            v15,
+            _mm_or_ps(
+                _mm_and_ps(_mm_cvtepi32_ps(_mm_cvtps_epi32(v15)), _mm_cvtepi32_ps(v88)),
+                _mm_cvtepi32_ps(_mm_andnot_si128(v88, _mm_cvtps_epi32(v15))),
+            ),
+        );
+        let v91 = _mm_mul_ps(
+            _mm_add_ps(
+                _mm_mul_ps(
+                    _mm_max_ps(_mm_sub_ps(Vec4::ZERO.into(), v90), v90),
+                    xmmword_7FF63090E350,
+                ),
+                xmmword_7FF63090E2D0,
+            ),
+            v90,
+        );
+        let v92 = _mm_sub_ps(
+            v87,
+            _mm_or_ps(
+                _mm_and_ps(_mm_cvtepi32_ps(_mm_cvtps_epi32(v87)), _mm_cvtepi32_ps(v89)),
+                _mm_cvtepi32_ps(_mm_andnot_si128(v89, _mm_cvtps_epi32(v87))),
+            ),
+        );
+        let v93 = _mm_mul_ps(
+            _mm_add_ps(
+                _mm_mul_ps(
+                    _mm_max_ps(_mm_sub_ps(Vec4::ZERO.into(), v92), v92),
+                    xmmword_7FF63090E350,
+                ),
+                xmmword_7FF63090E2D0,
+            ),
+            v92,
+        );
+        let v94 = _mm_mul_ps(
+            _mm_add_ps(
+                _mm_mul_ps(
+                    _mm_max_ps(_mm_sub_ps(Vec4::ZERO.into(), v93), v93),
+                    xmmword_7FF63090E210,
+                ),
+                xmmword_7FF63090E260,
+            ),
+            v93,
+        );
+        let v5 = _mm_cmplt_ps(
+            xmmword_7FF631703720,
+            _mm_max_ps(_mm_sub_ps(Vec4::ZERO.into(), v94), v94),
+        );
+        let v39 = _mm_div_ps(
+            _mm_mul_ps(
+                _mm_add_ps(
+                    _mm_mul_ps(
+                        _mm_max_ps(_mm_sub_ps(Vec4::ZERO.into(), v91), v91),
+                        xmmword_7FF63090E210,
+                    ),
+                    xmmword_7FF63090E260,
+                ),
+                v91,
+            ),
+            v94,
+        );
+
+        Vec4::from(_mm_and_ps(v39, v5))
+    }
+}
+
+// TODO(cohae): Fuzztest against original SIMD code
 pub fn bytecode_op_25(v: Vec4) -> Vec4 {
     const XMMWORD_7FF73A1FCBD0: UVec4 = UVec4::splat(0x0000007F);
     const XMMWORD_7FF73A1FCBE0: UVec4 = UVec4::splat(0x007FFFFF);

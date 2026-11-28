@@ -1,5 +1,6 @@
 pub mod expression_vm;
 pub mod scope;
+pub mod sequencer_vm;
 pub mod technique;
 
 pub mod dynamic_core;
