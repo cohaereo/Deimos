@@ -12,6 +12,7 @@ pub mod packet;
 pub mod scene;
 pub mod shadow_mask;
 pub mod ssr;
+mod volumetrics;
 
 use std::sync::{Arc, atomic::AtomicU32};
 

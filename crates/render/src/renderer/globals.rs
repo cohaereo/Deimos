@@ -252,7 +252,7 @@ tfx_global_pipelines! {
     screen_area_global_lut3d_noise_hdr,
     screen_area_global_lut3d_no_tonemap,
 
-    downsample_depth_buffer, uber_depth_default, downsample_max_min_avg_no_swizzle,
+    downsample_depth_buffer, downsample_max_min_avg_no_swizzle,
 
     bloom_initial_downsample_block_2x2, downsample_block_2x2_with_nan_kill, downsample_block_2x2,
     downsample_gaussian_1x8, downsample_gaussian_8x1,
@@ -306,7 +306,9 @@ macro_rules! tfx_global_compute_pipelines {
 tfx_global_compute_pipelines! {
     xegtao_prefilter,
     xegtao_main_high_quality,
-    xegtao_denoise
+    xegtao_denoise,
+
+    uber_depth_default
 }
 
 impl GlobalPipelines {

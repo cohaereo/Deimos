@@ -494,6 +494,8 @@ const fn extern_filler(index: ExternIndex, offset: u32) -> Option<([u8; 4], u32,
         (ExternIndex::Transparent, 0) => Some(([0x00, 0x00, 0x00, 0x00], 4, 4, 1)),
         (ExternIndex::Transparent, 0x50) => Some(([0x00, 0x00, 0x00, 0x00], 4, 4, 1)),
         (ExternIndex::Transparent, _) => Some(([0x00, 0x00, 0x00, 0xFF], 4, 4, 1)),
+
+        (ExternIndex::VolumetricsPass, _) => Some(([0x00, 0x00, 0x00, 0xFF], 4, 4, 1)),
         _ => None,
     }
 }

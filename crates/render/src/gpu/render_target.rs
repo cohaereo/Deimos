@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use ash::vk;
+use glam::Vec4;
 use gpu_allocator::MemoryLocation;
 
 use crate::gpu::{
@@ -29,6 +30,41 @@ impl RenderTarget {
         view_format: vk::Format,
         (width, height): (u32, u32),
     ) -> anyhow::Result<Self> {
+        Self::new_impl(
+            gpu,
+            name,
+            format,
+            view_format,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT,
+            (width, height),
+        )
+    }
+
+    pub fn new_storage(
+        gpu: &Arc<Gpu>,
+        name: &str,
+        format: vk::Format,
+        view_format: vk::Format,
+        (width, height): (u32, u32),
+    ) -> anyhow::Result<Self> {
+        Self::new_impl(
+            gpu,
+            name,
+            format,
+            view_format,
+            vk::ImageUsageFlags::STORAGE,
+            (width, height),
+        )
+    }
+
+    fn new_impl(
+        gpu: &Arc<Gpu>,
+        name: &str,
+        format: vk::Format,
+        view_format: vk::Format,
+        usage_flags: vk::ImageUsageFlags,
+        (width, height): (u32, u32),
+    ) -> anyhow::Result<Self> {
         let image = gpu.alloc_image(&ImageAllocDesc {
             name,
             image_type: vk::ImageType::TYPE_2D,
@@ -44,7 +80,7 @@ impl RenderTarget {
             tiling: vk::ImageTiling::OPTIMAL,
             usage: vk::ImageUsageFlags::TRANSFER_SRC
                 | vk::ImageUsageFlags::TRANSFER_DST
-                | vk::ImageUsageFlags::COLOR_ATTACHMENT
+                | usage_flags
                 | vk::ImageUsageFlags::SAMPLED,
             sharing_mode: vk::SharingMode::EXCLUSIVE,
             initial_layout: vk::ImageLayout::UNDEFINED,
@@ -90,6 +126,16 @@ impl RenderTarget {
 
     pub const fn resolution(&self) -> (u32, u32) {
         self.size
+    }
+
+    pub fn resolution_with_recip(&self) -> Vec4 {
+        let (width, height) = self.resolution();
+        Vec4::new(
+            width as f32,
+            height as f32,
+            1.0 / width as f32,
+            1.0 / height as f32,
+        )
     }
 
     pub fn transition(
@@ -354,5 +400,91 @@ impl DepthBuffer {
 
     pub const fn resolution(&self) -> (u32, u32) {
         self.size
+    }
+}
+
+pub struct StorageImage {
+    image: Image,
+    view: vk::ImageView,
+    size: (u32, u32),
+}
+
+impl StorageImage {
+    pub fn new(
+        gpu: &Arc<Gpu>,
+        name: &str,
+        format: vk::Format,
+        (width, height): (u32, u32),
+    ) -> anyhow::Result<Self> {
+        let image = gpu.alloc_image(&ImageAllocDesc {
+            name,
+            image_type: vk::ImageType::TYPE_2D,
+            format,
+            extent: vk::Extent3D {
+                width,
+                height,
+                depth: 1,
+            },
+            mip_levels: 1,
+            array_layers: 1,
+            samples: vk::SampleCountFlags::TYPE_1,
+            tiling: vk::ImageTiling::OPTIMAL,
+            usage: vk::ImageUsageFlags::STORAGE
+                | vk::ImageUsageFlags::SAMPLED
+                | vk::ImageUsageFlags::TRANSFER_DST,
+            sharing_mode: vk::SharingMode::EXCLUSIVE,
+            initial_layout: vk::ImageLayout::UNDEFINED,
+            location: gpu_allocator::MemoryLocation::GpuOnly,
+            category: AllocCategory::RenderTarget,
+        })?;
+
+        let view = unsafe {
+            gpu.create_image_view(
+                &vk::ImageViewCreateInfo::default()
+                    .image(image.vk_image())
+                    .view_type(vk::ImageViewType::TYPE_2D)
+                    .format(format)
+                    .subresource_range(
+                        vk::ImageSubresourceRange::default()
+                            .aspect_mask(vk::ImageAspectFlags::COLOR)
+                            .layer_count(1)
+                            .level_count(1),
+                    ),
+                None,
+            )
+        }?;
+
+        Ok(Self {
+            image,
+            view,
+            size: (width, height),
+        })
+    }
+
+    pub const fn resolution(&self) -> (u32, u32) {
+        self.size
+    }
+
+    pub fn resolution_with_recip(&self) -> Vec4 {
+        let (width, height) = self.resolution();
+        Vec4::new(
+            width as f32,
+            height as f32,
+            1.0 / width as f32,
+            1.0 / height as f32,
+        )
+    }
+
+    pub const fn view(&self) -> vk::ImageView {
+        self.view
+    }
+
+    pub fn transition(
+        &mut self,
+        cmd: &vk::CommandBuffer,
+        new_state: (vk::ImageLayout, vk::PipelineStageFlags, vk::AccessFlags),
+    ) {
+        self.image
+            .layout_barrier(*cmd, vk::ImageAspectFlags::COLOR, new_state);
     }
 }

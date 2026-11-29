@@ -22,7 +22,7 @@ use deimos_render::{
         cascades::CascadeCalculator,
         scene::{DebugPipeline, SceneRenderer},
     },
-    tfx::externs::{self, get_global_channel_name},
+    tfx::externs::{self, UberDepth, get_global_channel_name},
     visibility::{ViewVisibility, frustum::Frustum},
 };
 use egui::{
@@ -750,6 +750,17 @@ impl Scene {
                 ..Default::default()
             };
 
+            let depth_res = view.gbuffer.depth.resolution();
+            ext.uber_depth = UberDepth {
+                original_depth: view.gbuffer.depth_read.depth_view().into(),
+                unk30: view.gbuffer.uber_depth_half.view().into(),
+                unk40: view.gbuffer.uber_depth_quarter.view().into(),
+                unk60: ext.deferred.depth_constants,
+                unk80: vec4(0.0, 0.0, depth_res.0 as f32, depth_res.1 as f32),
+                ..Default::default()
+            }
+            .into();
+
             // TODO(cohae): Most of these need to be verified, currently they are just shifted +0x70 from pre-BL to post-BL, and then +0x10 from post-BL to Marathon
             ext.atmosphere.unk110 = ext.get_global_channel_by_name("sun_light_direction"); // could be shifted or not, covering both likely cases just to be sure for now :)
             ext.atmosphere.unk130 = ext.get_global_channel_by_name("sun_light_direction");
@@ -1349,6 +1360,15 @@ impl Scene {
                 "Enables shadows for the sun light.",
                 PerformanceImpact::High,
             );
+
+        ui.checkbox(
+            &mut self.scene_renderer.settings.draw_volumetrics,
+            "Volumetrics",
+        )
+        .setting_description_tooltip(
+            "Enables volumetric fogs for local lights.",
+            PerformanceImpact::Medium,
+        );
 
         ui.checkbox(
             &mut self.scene_renderer.ssr.settings.enabled,

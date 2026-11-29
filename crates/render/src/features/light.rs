@@ -22,7 +22,7 @@ use crate::{
         packet::{RenderPerFrameNode, RenderPerViewNode},
     },
     tfx::{
-        externs::{self, BaseExternSource},
+        externs::{self, BaseExternSource, VolumeFog},
         technique::Technique,
     },
     util::geometry,
@@ -42,7 +42,8 @@ pub struct ShadowCamera {
 pub struct LightRenderer {
     technique_lighting_apply: Box<Technique>,
     technique_lighting_apply_shadowing: Option<Box<Technique>>,
-    // technique_volumetrics: Option<Technique>,
+    technique_volumetrics: Option<Box<Technique>>,
+    technique_volumetrics_shadowing: Option<Box<Technique>>,
     // technique_light_probe_apply: Technique,
 
     // TODO(cohae): This should be a shared resource (eg. a struct in the renderer that we can use instead of recreating it for every light/cubemap)
@@ -69,6 +70,7 @@ impl LightRenderer {
             light.technique_lighting_apply,
             TagHash::NONE,
             light.technique_volumetrics,
+            TagHash::NONE,
             // light.technique_light_probe_apply,
             light.unk50,
             light.light_space_transform,
@@ -98,6 +100,7 @@ impl LightRenderer {
             light.technique_lighting_apply,
             light.technique_lighting_apply_shadowing,
             light.technique_volumetrics,
+            light.technique_volumetrics_shadowing,
             light.unk50,
             light.light_space_transform,
             Some(shadow_camera),
@@ -110,8 +113,8 @@ impl LightRenderer {
         renderer: &Renderer,
         technique_shading: TagHash,
         technique_shading_shadowing: TagHash,
-        _technique_volumetrics: TagHash,
-        // technique_volumetrics_shadowing: TagHash,
+        technique_volumetrics: TagHash,
+        technique_volumetrics_shadowing: TagHash,
         // technique_light_probe: TagHash,
         // technique_light_probe_shadowing: TagHash,
         unk50: Vec4,
@@ -146,6 +149,28 @@ impl LightRenderer {
                         technique_shading_shadowing,
                     )
                     .context("load technique lighting_apply_shadowing")
+                })
+                .transpose()?,
+            technique_volumetrics: technique_volumetrics
+                .is_some()
+                .then(|| {
+                    Technique::load(
+                        &renderer.asset_manager,
+                        &renderer.gpu,
+                        technique_volumetrics,
+                    )
+                    .context("load technique volumetrics")
+                })
+                .transpose()?,
+            technique_volumetrics_shadowing: technique_volumetrics_shadowing
+                .is_some()
+                .then(|| {
+                    Technique::load(
+                        &renderer.asset_manager,
+                        &renderer.gpu,
+                        technique_volumetrics_shadowing,
+                    )
+                    .context("load technique volumetrics_shadowing")
                 })
                 .transpose()?,
             // technique_volumetrics: technique_volumetrics
@@ -196,106 +221,6 @@ impl LightRenderer {
 }
 
 impl FeatureRenderer for LightRenderer {
-    // fn prepare_per_frame(&self, cmd: &mut CommandList, frame_node: &RenderPerFrameNode) {
-    //     let data = unsafe { frame_node.data::<DynamicObjectData>() }
-    //         .expect("DynamicModel was extracted with no data!");
-
-    //     self.local_to_world = data.local_to_world;
-
-    //     let local_to_world_scaled = self.local_to_world * self.light_space_transform;
-    //     let points = geometry::CUBE_VERTICES
-    //         .iter()
-    //         .map(|&v| local_to_world_scaled.project_point3(v))
-    //         .collect_vec();
-
-    //     self.bounds = Some(AxisAlignedBBox::from_points(&points));
-    // }
-
-    // fn visibility_test(&mut self, camera: &Camera) -> bool {
-    //     if let Some(ref bounds) = self.bounds {
-    //         camera.is_visible(bounds)
-    //     } else {
-    //         true
-    //     }
-    // }
-
-    // fn extract_and_prepare(
-    //     &mut self,
-    //     _renderer: &crate::Renderer,
-    //     extracted_data: &dyn std::any::Any,
-    // ) {
-    //     // TODO(cohae): lights shouldnt need to extract permutations at all
-    //     let (obj_local_to_world, _permutation) = extracted_data
-    //         .downcast_ref::<(CompactTransform, usize)>()
-    //         .expect("Invalid extracted data type")
-    //         .clone();
-
-    //     self.local_to_world = obj_local_to_world.to_mat4();
-
-    //     let local_to_world_scaled = self.local_to_world * self.light_space_transform;
-    //     let points = geometry::CUBE_VERTICES
-    //         .iter()
-    //         .map(|&v| local_to_world_scaled.project_point3(v))
-    //         .collect_vec();
-
-    //     self.bounds = Some(AxisAlignedBBox::from_points(&points));
-    // }
-
-    // fn submit(&self, cmd: &mut crate::gpu::command_list::CommandList, stage: RenderStage) {
-    //     if stage != RenderStage::LightingApply {
-    //         // TODO
-    //         return;
-    //     }
-
-    //     {
-    //         // let (scale, _rotation, _translation) =
-    //         //     self.local_to_world.to_scale_rotation_translation();
-
-    //         let local_to_world_scaled = self.local_to_world * self.light_space_transform;
-    //         let externs = Renderer::instance().externs.get();
-    //         cmd.externs.simple_geometry = Some(Box::new(SimpleGeometry {
-    //             local_to_world: externs.view.world_to_projective
-    //                 * local_to_world_scaled
-    //                 * Mat4::from_scale(Vec3::NEG_ONE),
-    //         }));
-
-    //         let view_translation_inverse_mat4 = Mat4::from_translation(-externs.view.position());
-    //         let local_to_world_relative = view_translation_inverse_mat4 * self.local_to_world;
-
-    //         let (min, max) = compute_light_bounds(self.light_space_transform);
-    //         let light_local_to_world = compute_light_local_to_world(self.local_to_world, min, max);
-
-    //         cmd.externs.deferred_light = Some(Box::new(DeferredLight {
-    //             // unk40: local_to_world_relative.inverse().transpose(),
-    //             unk40: (view_translation_inverse_mat4 * light_local_to_world).inverse(),
-    //             unkc0: local_to_world_relative,
-
-    //             unk150: 1.0,
-    //             unk154: 0.0,
-    //             unk158: 0.0,
-
-    //             ..Default::default()
-    //         }));
-
-    //         cmd.externs.dynamic_model = Some(Box::new(externs::RigidModel {
-    //             local_to_world: light_local_to_world,
-    //             ..Default::default()
-    //         }));
-    //     }
-
-    //     self.technique_lighting_apply.bind(cmd).unwrap();
-
-    //     cmd.set_input_topology(PrimitiveType::Triangles);
-    //     cmd.set_input_layout(1); // float3 v0 : POSITION0, // Format DXGI_FORMAT_R32G32B32_FLOAT size 12
-
-    //     cmd.input_assembler_set_index_buffer(&self.ib, dxgi::Format::R16Uint, 0);
-    //     cmd.input_assembler_set_vertex_buffers(0, &[Some(&self.vb)], Some(&[12]), Some(&[0]))
-    //         .unwrap();
-
-    //     cmd.draw_indexed(geometry::CUBE_INDICES.len() as u32, 0, 0);
-    //     cmd.flush_states();
-    // }
-
     fn populate_submit_node_blocks(
         &self,
         _renderer: &Renderer,
@@ -318,10 +243,6 @@ impl FeatureRenderer for LightRenderer {
         _view_node: &crate::renderer::packet::RenderPerViewNode,
         _submit_key: u64,
     ) {
-        if stage != RenderStage::LightingApply {
-            // TODO
-            return;
-        }
         let data = unsafe { frame_node.data::<DynamicObjectData>() }
             .expect("DynamicModel was extracted with no data!");
 
@@ -377,6 +298,39 @@ impl FeatureRenderer for LightRenderer {
                 local_to_world: light_local_to_world,
                 ..Default::default()
             }));
+
+            if stage == RenderStage::Volumetrics {
+                let mut fog = VolumeFog::default();
+                fog.unk00 = light_local_to_world.inverse();
+                fog.unk40 = fog.unk00 * view.target_pixel_to_world;
+                fog.unka0 = (max - min).extend(1.);
+                fog.unkb0 = 1.0;
+
+                let p = fog.unk00.mul_vec4(view.position().extend(1.0));
+                let point_w_abs = (-p.wwww()).abs();
+                fog.unk80 = Vec4::select(point_w_abs.cmpge(Vec4::splat(0.0001)), p / p.wwww(), p);
+                // fog.unk80 = fog
+                //     .unk00
+                //     .project_point3(externs.view.position())
+                //     .extend(1.0);
+
+                if ((fog.unk80.x < -0.2) || (1.2 < fog.unk80.x))
+                    || ((fog.unk80.y < -0.2) || (1.2 < fog.unk80.y))
+                    || ((fog.unk80.z < -0.2) || (1.2 < fog.unk80.z))
+                {
+                    // cmd.state =
+                    //     cmd.state
+                    //         .select(&PipelineState::new(Some(0xf), Some(3), None, None));
+                    fog.unkb4 = -1.0;
+                } else {
+                    // cmd.state = cmd
+                    //     .state
+                    //     .select(&PipelineState::new(Some(1), Some(2), None, None));
+                    fog.unkb4 = 1.0;
+                }
+
+                cmd.externs.volume_fog = Some(fog.into());
+            }
         }
 
         cmd.set_input_topology(PrimitiveType::Triangles);
@@ -420,10 +374,28 @@ impl FeatureRenderer for LightRenderer {
                 .into(),
             );
 
-            self.technique_lighting_apply_shadowing
-                .as_ref()
-                .unwrap_or(&self.technique_lighting_apply)
-                .bind(cmd);
+            if stage == RenderStage::Volumetrics {
+                if let Some(technique) = self
+                    .technique_volumetrics_shadowing
+                    .as_ref()
+                    .or(self.technique_volumetrics.as_ref())
+                {
+                    technique.bind(cmd);
+                } else {
+                    return;
+                }
+            } else {
+                self.technique_lighting_apply_shadowing
+                    .as_ref()
+                    .unwrap_or(&self.technique_lighting_apply)
+                    .bind(cmd);
+            }
+        } else if stage == RenderStage::Volumetrics {
+            if let Some(ref technique) = self.technique_volumetrics {
+                technique.bind(cmd);
+            } else {
+                return;
+            }
         } else {
             self.technique_lighting_apply.bind(cmd);
         }

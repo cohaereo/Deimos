@@ -22,8 +22,9 @@ use crate::{
     gpu::{
         Gpu,
         command_buffer::{
-            IMAGE_STATE_COLOR_ATTACHMENT, IMAGE_STATE_COMPUTE_READ, IMAGE_STATE_DEPTH_ATTACHMENT,
-            IMAGE_STATE_SHADER_READ, IMAGE_STATE_TRANSFER_DST, IMAGE_STATE_TRANSFER_SRC,
+            IMAGE_STATE_COLOR_ATTACHMENT, IMAGE_STATE_COMPUTE_READ, IMAGE_STATE_COMPUTE_STORAGE,
+            IMAGE_STATE_DEPTH_ATTACHMENT, IMAGE_STATE_SHADER_READ, IMAGE_STATE_TRANSFER_DST,
+            IMAGE_STATE_TRANSFER_SRC,
         },
         command_list::{
             ColorLoadOp, CommandList, CommandListForkState, DepthLoadOp, DepthMode, StoreOp,
@@ -39,6 +40,7 @@ use crate::{
         ssr::{SsrConstants, SsrRenderer},
     },
     tfx::{
+        externs::DownsampleTextureGeneric,
         scope::FrameScope,
         view::{ShadedView, ViewSettings},
     },
@@ -296,7 +298,6 @@ impl SceneRenderer {
             }
         }
 
-        let view = &self.frame_packet.views[ShadedView::MAIN_VIEW_ID];
         {
             let _scope = self
                 .parent
@@ -305,7 +306,11 @@ impl SceneRenderer {
 
             cmd.set_ffstate(FixedFunctionState::new(Some(0), Some(2), Some(2), Some(0)));
             cmd.flush_states();
-            self.submit_stage(cmd, view, RenderStage::GenerateGbuffer);
+            self.submit_stage(
+                cmd,
+                self.current_view_packet(),
+                RenderStage::GenerateGbuffer,
+            );
         }
         cmd.end_rendering();
 
@@ -366,6 +371,8 @@ impl SceneRenderer {
                 .transition(cmd, IMAGE_STATE_DEPTH_ATTACHMENT);
         }
 
+        self.submit_uber_depth_generation(cmd);
+
         #[rustfmt::skip]
             cmd.begin_rendering_rt(
                 &[
@@ -382,7 +389,7 @@ impl SceneRenderer {
             self.parent.globals.scopes.decal.bind(cmd);
             cmd.set_ffstate(FixedFunctionState::new(Some(8), Some(15), Some(2), Some(1)));
             cmd.flush_states();
-            self.submit_stage(cmd, view, RenderStage::Decals);
+            self.submit_stage(cmd, self.current_view_packet(), RenderStage::Decals);
         }
 
         {
@@ -393,7 +400,7 @@ impl SceneRenderer {
 
             cmd.set_ffstate(FixedFunctionState::new(Some(8), Some(15), Some(2), Some(1)));
             cmd.flush_states();
-            self.submit_stage(cmd, view, RenderStage::DecalsAdditive);
+            self.submit_stage(cmd, self.current_view_packet(), RenderStage::DecalsAdditive);
         }
         cmd.end_rendering();
 
@@ -463,18 +470,18 @@ impl SceneRenderer {
             let _scope = self.parent.gpu.profiler_scope(cmd, "submit_cubemaps");
 
             #[rustfmt::skip]
-                cmd.begin_rendering_rt(
-                    &[
-                        Some((&self.main_view.light.light_diffuse, ColorLoadOp::Clear([0.0, 0.0, 0.0, 0.0]), StoreOp::Store)),
-                        Some((&self.main_view.light.light_specular_ibl, ColorLoadOp::Clear([0.0, 0.0, 0.0, 0.0]), StoreOp::Store)),
-                    ],
-                    None,
-                    vk::RenderingFlags::CONTENTS_SECONDARY_COMMAND_BUFFERS
-                );
+            cmd.begin_rendering_rt(
+                &[
+                    Some((&self.main_view.light.light_diffuse, ColorLoadOp::Clear([0.0, 0.0, 0.0, 0.0]), StoreOp::Store)),
+                    Some((&self.main_view.light.light_specular_ibl, ColorLoadOp::Clear([0.0, 0.0, 0.0, 0.0]), StoreOp::Store)),
+                ],
+                None,
+                vk::RenderingFlags::CONTENTS_SECONDARY_COMMAND_BUFFERS
+            );
 
             cmd.set_ffstate(FixedFunctionState::new(Some(23), Some(1), Some(3), Some(1)));
             cmd.flush_states();
-            self.submit_stage(cmd, view, RenderStage::Cubemaps);
+            self.submit_stage(cmd, self.current_view_packet(), RenderStage::Cubemaps);
 
             cmd.end_rendering();
         }
@@ -520,7 +527,7 @@ impl SceneRenderer {
 
             cmd.set_ffstate(FixedFunctionState::new(Some(2), None, Some(2), Some(2)));
             cmd.flush_states();
-            self.submit_stage(cmd, view, RenderStage::LightingApply);
+            self.submit_stage(cmd, self.current_view_packet(), RenderStage::LightingApply);
             cmd.end_rendering();
         }
 
@@ -530,6 +537,10 @@ impl SceneRenderer {
         self.main_view
             .postprocess
             .transition(cmd, IMAGE_STATE_COLOR_ATTACHMENT);
+
+        if self.settings.draw_volumetrics {
+            self.submit_volumetrics(cmd);
+        }
 
         cmd.set_ffstate(FixedFunctionState::new(Some(0), Some(15), Some(1), Some(1)));
 
@@ -761,11 +772,15 @@ impl SceneRenderer {
             self.parent.globals.scopes.transparent_advanced.bind(cmd);
             let _scope = self.parent.gpu.profiler_scope(cmd, "submit_transparents");
             cmd.set_ffstate(FixedFunctionState::new(Some(8), Some(15), Some(2), Some(1)));
-            self.submit_stage(cmd, view, RenderStage::Transparents);
+            self.submit_stage(cmd, self.current_view_packet(), RenderStage::Transparents);
 
             // self.parent.immediate.draw_shapes(cmd);
         }
         cmd.end_rendering();
+
+        if self.settings.draw_volumetrics {
+            self.apply_volume_fog(cmd);
+        }
 
         if debug_pipeline.is_none_or(|d| d.is_shaded()) {
             self.main_view
@@ -775,7 +790,7 @@ impl SceneRenderer {
                 .output
                 .transition(cmd, IMAGE_STATE_COLOR_ATTACHMENT);
 
-            self.parent.externs.get_mut().postprocess.input =
+            self.parent.externs.get_mut().postprocess.input0 =
                 self.main_view.postprocess.view().into();
 
             cmd.set_ffstate(FixedFunctionState::new(Some(0), Some(15), Some(1), Some(1)));
@@ -792,7 +807,7 @@ impl SceneRenderer {
             self.parent.execute_global_pipeline(
                 cmd,
                 &self.parent.globals.pipelines.final_combine,
-                &format!("{debug_pipeline:?}"),
+                "final_combine",
             );
 
             cmd.end_rendering();
@@ -810,6 +825,59 @@ impl SceneRenderer {
         self.main_view
             .output
             .transition(cmd, IMAGE_STATE_SHADER_READ);
+    }
+
+    fn submit_uber_depth_generation(&mut self, cmd: &mut CommandList) {
+        let renderer = &self.parent;
+        let view = &mut self.main_view;
+
+        view.gbuffer
+            .uber_depth_half
+            .transition(cmd, IMAGE_STATE_COMPUTE_STORAGE);
+        view.gbuffer
+            .uber_depth_quarter
+            .transition(cmd, IMAGE_STATE_COMPUTE_STORAGE);
+
+        {
+            let (width, height) = view.gbuffer.depth.resolution();
+            renderer
+                .globals
+                .compute
+                .uber_depth_default
+                .dispatch(cmd, [width.div_ceil(16), height.div_ceil(16), 1]);
+        }
+
+        view.gbuffer
+            .uber_depth_half
+            .transition(cmd, IMAGE_STATE_SHADER_READ);
+        view.gbuffer
+            .uber_depth_quarter
+            .transition(cmd, IMAGE_STATE_SHADER_READ);
+
+        renderer.externs.get_mut().downsample_texture_generic = DownsampleTextureGeneric {
+            source: view.gbuffer.uber_depth_quarter.view().into(),
+            resolution_dest: view.gbuffer.uber_depth_eighth.resolution_with_recip(),
+            resolution_source: view.gbuffer.uber_depth_quarter.resolution_with_recip(),
+        }
+        .into();
+
+        #[rustfmt::skip]
+        cmd.begin_rendering_rt(
+            &[
+                Some((&view.gbuffer.uber_depth_eighth, ColorLoadOp::Clear([0.0, 0.0, 0.0, 1.0]), StoreOp::Store)),
+            ],
+            None,
+            vk::RenderingFlags::empty()
+        );
+
+        cmd.set_ffstate(FixedFunctionState::ZERO);
+        renderer.execute_global_pipeline(
+            cmd,
+            &renderer.globals.pipelines.downsample_max_min_avg_no_swizzle,
+            "downsample_max_min_avg_no_swizzle",
+        );
+
+        cmd.end_rendering();
     }
 
     fn render_main_view_overdraw(
@@ -1172,6 +1240,10 @@ impl SceneRenderer {
 
         let command_buffers = command_buffers.into_iter().flatten().collect::<Vec<_>>();
         cmd.execute_commands(&command_buffers);
+    }
+
+    fn current_view_packet(&self) -> &ViewPacket {
+        &self.frame_packet.views[ShadedView::MAIN_VIEW_ID]
     }
 
     /// Sets the value of the given global channel by ID

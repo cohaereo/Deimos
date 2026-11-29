@@ -154,7 +154,8 @@ local_extern_container! {
     simple_geometry: SimpleGeometry,
     deferred_light: DeferredLight,
     decal: Decal,
-    deferred_shadow: DeferredShadow
+    deferred_shadow: DeferredShadow,
+    volume_fog: VolumeFog
 }
 
 const GLOBAL_CHANNEL_NAMES: &[&str] = &[

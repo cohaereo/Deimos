@@ -5,7 +5,7 @@ use ash::vk;
 
 use crate::gpu::{
     Gpu,
-    render_target::{DepthBuffer, RenderTarget},
+    render_target::{DepthBuffer, RenderTarget, StorageImage},
 };
 
 pub struct Gbuffer {
@@ -19,8 +19,8 @@ pub struct Gbuffer {
     pub depth_read: DepthBuffer,
 
     pub uber_depth_half: RenderTarget,
-
-    _resolution: (u32, u32),
+    pub uber_depth_quarter: RenderTarget,
+    pub uber_depth_eighth: RenderTarget,
 }
 
 impl Gbuffer {
@@ -71,16 +71,30 @@ impl Gbuffer {
             .context("allocating render target")?,
             depth: DepthBuffer::new(gpu, resolution).context("allocating depth buffer")?,
             depth_read: DepthBuffer::new(gpu, resolution).context("allocating depth buffer")?,
-            uber_depth_half: RenderTarget::new(
+            uber_depth_half: RenderTarget::new_storage(
                 gpu,
                 "uber_depth_half",
                 vk::Format::R16G16_SFLOAT,
                 vk::Format::R16G16_SFLOAT,
-                ((resolution.0 / 2).min(1), (resolution.1 / 2).min(1)),
+                (resolution.0.div_ceil(2), resolution.1.div_ceil(2)),
             )
             .context("allocating render target")?,
-
-            _resolution: resolution,
+            uber_depth_quarter: RenderTarget::new_storage(
+                gpu,
+                "uber_depth_quarter",
+                vk::Format::R16G16_SFLOAT,
+                vk::Format::R16G16_SFLOAT,
+                (resolution.0.div_ceil(4), resolution.1.div_ceil(4)),
+            )
+            .context("allocating render target")?,
+            uber_depth_eighth: RenderTarget::new_storage(
+                gpu,
+                "uber_depth_eighth",
+                vk::Format::R16G16_SFLOAT,
+                vk::Format::R16G16_SFLOAT,
+                (resolution.0.div_ceil(8), resolution.1.div_ceil(8)),
+            )
+            .context("allocating render target")?,
         })
     }
 
@@ -106,11 +120,32 @@ pub struct LightBuffer {
     pub sky_lookup_near: RenderTarget,
     pub sky_lookup_far: RenderTarget,
 
-    resolution: (u32, u32),
+    pub volumetrics_rt0: RenderTarget,
+    pub volumetrics_rt1: RenderTarget,
+    pub volumetrics_rt2: RenderTarget,
+    pub volumetrics_rt3: RenderTarget,
+
+    pub volumetrics_upres: RenderTarget,
 }
 
 impl LightBuffer {
     pub fn new(gpu: &Arc<Gpu>, resolution: (u32, u32)) -> anyhow::Result<Self> {
+        let [
+            volumetrics_rt0,
+            volumetrics_rt1,
+            volumetrics_rt2,
+            volumetrics_rt3,
+        ] = std::array::from_fn(|i| {
+            RenderTarget::new(
+                gpu,
+                &format!("volumetrics_{i}"),
+                vk::Format::R16G16B16A16_SFLOAT,
+                vk::Format::R16G16B16A16_SFLOAT,
+                (resolution.0.div_ceil(8), resolution.1.div_ceil(8)),
+            )
+            .context("allocating render target")
+        });
+
         Ok(Self {
             light_diffuse: RenderTarget::new(
                 gpu,
@@ -170,7 +205,18 @@ impl LightBuffer {
             )
             .context("allocating render target")?,
 
-            resolution,
+            volumetrics_rt0: volumetrics_rt0?,
+            volumetrics_rt1: volumetrics_rt1?,
+            volumetrics_rt2: volumetrics_rt2?,
+            volumetrics_rt3: volumetrics_rt3?,
+            volumetrics_upres: RenderTarget::new(
+                gpu,
+                "volumetrics_upres",
+                vk::Format::R16G16B16A16_SFLOAT,
+                vk::Format::R16G16B16A16_SFLOAT,
+                (resolution.0.div_ceil(2), resolution.1.div_ceil(2)),
+            )
+            .context("allocating render target")?,
         })
     }
 

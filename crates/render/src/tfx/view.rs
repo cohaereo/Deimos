@@ -154,6 +154,7 @@ pub struct ViewSettings {
     pub exposure_scale: f32,
     pub exposure_illum_relative: f32,
     pub draw_hdri_background: bool,
+    pub draw_volumetrics: bool,
 }
 
 impl Default for ViewSettings {
@@ -162,6 +163,7 @@ impl Default for ViewSettings {
             exposure_scale: 1.0,
             exposure_illum_relative: 1.0,
             draw_hdri_background: true,
+            draw_volumetrics: true,
         }
     }
 }

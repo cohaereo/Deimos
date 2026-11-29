@@ -402,7 +402,7 @@ pub fn load_component(
                     // shadowmap,
                     Icon("light"),
                     ShadowmapMarker,
-                    // Label(format!("Deferred Light {}", data.light.taghash())),
+                    Label(format!("Deferred Light {}", data.light.taghash())),
                 ),
             )?;
         }
@@ -553,8 +553,14 @@ pub fn load_component(
                     // TODO(cohae): Not all channels in a sequence are global channels, but we have no way of determining which/how these channels are assigned to global channels
                     SUnk808091f1Variant::SSequenceSetChannel(c) => {
                         let r = &seq.m_channel_providers[c.channel_provider as usize];
-                        if r.unk30 == fnv1("global_ambient_intensity") {
-                            warn!("TODO: Skipping global_ambient_intensity channel");
+                        // TODO: Global ambient intensity set by the sequencer causes shadows to be blown out
+                        // TODO: Sequencer currently sets fog decay color tends to zero for most maps, which causes volumetric lights not to render
+                        if r.unk30 == fnv1("global_ambient_intensity")
+                            || r.unk30 == fnv1("fog_decay_color")
+                        {
+                            warn!(
+                                "TODO: Skipping global_ambient_intensity/fog_decay_color channel"
+                            );
                             continue;
                         }
                         world.spawn((GlobalChannelExpression {

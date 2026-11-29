@@ -650,9 +650,9 @@ extern_struct! {
 
 extern_struct! {
     struct DownsampleTextureGeneric("downsample_texture_generic") {
-        0x38 => unk38: TextureView,
-        0x40 => unk40: Vec4,
-        0x50 => unk50: Vec4,
+        0x38 => source: TextureView,
+        0x40 => resolution_dest: Vec4,
+        0x50 => resolution_source: Vec4,
     }
 }
 
@@ -682,8 +682,8 @@ extern_struct! {
 
 extern_struct! {
     struct Postprocess("postprocess") {
-        0x00 => input: TextureView,
-        0x08 => unk08: TextureView,
+        0x00 => input0: TextureView,
+        0x08 => input1: TextureView,
         0x10 => unk10: TextureView,
         0x18 => unk18: TextureView,
         0x20 => unk20: TextureView,
@@ -815,6 +815,7 @@ extern_struct! {
 
 extern_struct! {
     struct VolumeFog("volume_fog") {
+        0x00 => unk00: Mat4, // Unused in expressions
         0x40 => unk40: Mat4,
         0x80 => unk80: Vec4,
         0xA0 => unka0: Vec4,
@@ -1237,7 +1238,7 @@ extern_struct! {
 
 extern_struct! {
     struct UberDepth("uber_depth") {
-        0x00 => unk00: TextureView,
+        0x00 => original_depth: TextureView,
         0x18 => unk18: Uav,
         0x28 => unk28: Uav,
         0x30 => unk30: Uav,

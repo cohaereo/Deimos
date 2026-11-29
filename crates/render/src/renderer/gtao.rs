@@ -10,6 +10,7 @@ use crate::{
         alloc::{AllocCategory, ImageAllocDesc, image::Image},
         command_buffer::{IMAGE_STATE_COMPUTE_READ, IMAGE_STATE_COMPUTE_STORAGE},
         command_list::CommandList,
+        render_target::StorageImage,
     },
     renderer::{Renderer, fullscreen_pass::FullscreenPass, next_builtin_shader_handle},
 };
@@ -40,60 +41,6 @@ impl Default for GtaoSettings {
             radius: 0.5,
             intensity: 1.0,
         }
-    }
-}
-
-struct StorageImage {
-    image: Image,
-    view: vk::ImageView,
-}
-
-impl StorageImage {
-    fn new(
-        gpu: &Arc<Gpu>,
-        name: &str,
-        format: vk::Format,
-        (width, height): (u32, u32),
-    ) -> anyhow::Result<Self> {
-        let image = gpu.alloc_image(&ImageAllocDesc {
-            name,
-            image_type: vk::ImageType::TYPE_2D,
-            format,
-            extent: vk::Extent3D {
-                width,
-                height,
-                depth: 1,
-            },
-            mip_levels: 1,
-            array_layers: 1,
-            samples: vk::SampleCountFlags::TYPE_1,
-            tiling: vk::ImageTiling::OPTIMAL,
-            usage: vk::ImageUsageFlags::STORAGE
-                | vk::ImageUsageFlags::SAMPLED
-                | vk::ImageUsageFlags::TRANSFER_DST,
-            sharing_mode: vk::SharingMode::EXCLUSIVE,
-            initial_layout: vk::ImageLayout::UNDEFINED,
-            location: gpu_allocator::MemoryLocation::GpuOnly,
-            category: AllocCategory::RenderTarget,
-        })?;
-
-        let view = unsafe {
-            gpu.create_image_view(
-                &vk::ImageViewCreateInfo::default()
-                    .image(image.vk_image())
-                    .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(format)
-                    .subresource_range(
-                        vk::ImageSubresourceRange::default()
-                            .aspect_mask(vk::ImageAspectFlags::COLOR)
-                            .layer_count(1)
-                            .level_count(1),
-                    ),
-                None,
-            )
-        }?;
-
-        Ok(Self { image, view })
     }
 }
 
@@ -281,13 +228,13 @@ impl GtaoRenderer {
             let _scope = gpu.profiler_scope(cmd, "gtao_prefilter");
             let ext = &mut self.parent.externs.get_mut().xegtao_prefilter;
             ext.depth = depth.into();
-            ext.stencil = self.stencil_dummy.view.into();
+            ext.stencil = self.stencil_dummy.view().into();
             ext.out_depth_mip0 = self.depth_mip_views[0].into();
             ext.out_depth_mip1 = self.depth_mip_views[1].into();
             ext.out_depth_mip2 = self.depth_mip_views[2].into();
             ext.out_depth_mip3 = self.depth_mip_views[3].into();
             ext.out_depth_mip4 = self.depth_mip_views[4].into();
-            ext.packed_edges = self.working_edges.view.into();
+            ext.packed_edges = self.working_edges.view().into();
             ext.viewport = pixel_size;
             ext.depth_linearize = Vec4::new(0.0, 0.325 / near, 0.0, 0.0);
             ext.effect_radius = self.settings.radius;
@@ -298,11 +245,8 @@ impl GtaoRenderer {
                 vk::ImageAspectFlags::COLOR,
                 IMAGE_STATE_COMPUTE_STORAGE,
             );
-            self.working_edges.image.layout_barrier(
-                cmd.native(),
-                vk::ImageAspectFlags::COLOR,
-                IMAGE_STATE_COMPUTE_STORAGE,
-            );
+            self.working_edges
+                .transition(cmd, IMAGE_STATE_COMPUTE_STORAGE);
 
             self.parent
                 .globals
@@ -315,11 +259,7 @@ impl GtaoRenderer {
                 vk::ImageAspectFlags::COLOR,
                 IMAGE_STATE_COMPUTE_READ,
             );
-            self.working_edges.image.layout_barrier(
-                cmd.native(),
-                vk::ImageAspectFlags::COLOR,
-                IMAGE_STATE_COMPUTE_READ,
-            );
+            self.working_edges.transition(cmd, IMAGE_STATE_COMPUTE_READ);
         }
 
         {
@@ -358,18 +298,14 @@ impl GtaoRenderer {
         {
             let _scope = gpu.profiler_scope(cmd, "gtao_denoise");
             let ext = &mut self.parent.externs.get_mut().xegtao_denoise;
-            ext.packed_edges = self.working_edges.view.into();
+            ext.packed_edges = self.working_edges.view().into();
             ext.src_ao = self.working_ao_uav.into();
-            ext.out_final = self.final_ao.view.into();
+            ext.out_final = self.final_ao.view().into();
             ext.viewport = pixel_size;
             ext.denoise_blur_beta = 1.2;
             ext.intensity = self.settings.intensity;
 
-            self.final_ao.image.layout_barrier(
-                cmd.native(),
-                vk::ImageAspectFlags::COLOR,
-                IMAGE_STATE_COMPUTE_STORAGE,
-            );
+            self.final_ao.transition(cmd, IMAGE_STATE_COMPUTE_STORAGE);
 
             self.parent
                 .globals
@@ -377,23 +313,19 @@ impl GtaoRenderer {
                 .xegtao_denoise
                 .dispatch(cmd, [width.div_ceil(8), height.div_ceil(8), 1])?;
 
-            self.final_ao.image.layout_barrier(
-                cmd.native(),
-                vk::ImageAspectFlags::COLOR,
-                IMAGE_STATE_COMPUTE_READ,
-            );
+            self.final_ao.transition(cmd, IMAGE_STATE_COMPUTE_READ);
         }
 
         Ok(())
     }
 
     pub const fn occlusion_view(&self) -> vk::ImageView {
-        self.final_ao.view
+        self.final_ao.view()
     }
 
     pub fn apply(&self, cmd: &mut CommandList, scene_color: vk::ImageView) -> anyhow::Result<()> {
         cmd.set_shader_resource_view(ShaderStage::Pixel, 0, Some(scene_color));
-        cmd.set_shader_resource_view(ShaderStage::Pixel, 1, Some(self.final_ao.view));
+        cmd.set_shader_resource_view(ShaderStage::Pixel, 1, Some(self.final_ao.view()));
 
         let pipeline = self.apply.get_pipeline(cmd, FixedFunctionState::ZERO)?;
         self.apply.bind(cmd, pipeline)?;
