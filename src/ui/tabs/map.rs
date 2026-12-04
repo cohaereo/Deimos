@@ -5,14 +5,14 @@ use deimos_render::{camera::Camera, renderer::Renderer};
 use egui::{Color32, Rect, Vec2, vec2};
 use glam::Vec3;
 use google_material_symbols::GoogleMaterialSymbols;
-use tiger_pkg::TagHash;
+use tiger_pkg::{TagHash, package_manager};
 
 use crate::{
     app::SharedData,
     task::Task,
     ui::{
         GuiRenderer,
-        scene::{Scene, controller::CameraController},
+        scene::{RenderMode, Scene, controller::CameraController},
         util::UiExt,
     },
     world::pattern::load_component,
@@ -41,13 +41,24 @@ impl MapTab {
             ..Default::default()
         };
 
+        let mut scene = Box::new(
+            Scene::new(renderer, state, camera)?
+                .with_controller(CameraController::new_first_person()),
+        );
+
+        // Default Cryo Archive to `Shaded (No Sun)`
+        if package_manager()
+            .package_paths
+            .get(&tag.pkg_id())
+            .is_some_and(|p| p.name.contains("marathon_deck"))
+        {
+            scene.render_mode = RenderMode::ShadedNoSun;
+        }
+
         Ok(Self {
             tag,
             name,
-            scene: Box::new(
-                Scene::new(renderer, state, camera)?
-                    .with_controller(CameraController::new_first_person()),
-            ),
+            scene,
             load_task: Task::new(format!("load_map({tag})"), move || {
                 let mut world = hecs::World::new();
                 load_map_into_world(
