@@ -23,7 +23,7 @@ pub struct SUnk80806f97 {
     pub bounds: AxisAlignedBBox,
 
     pub model_ref: TagRef<SSkyObjectModelRef>,
-    pub unk64: f32,
+    pub order: f32,
     pub unk68: u32,
     pub unk6c: u8,
     pub unk6d: u8,

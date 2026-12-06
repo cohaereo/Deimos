@@ -43,6 +43,7 @@ pub struct DynamicModel {
     mesh_max_lod: Vec<u8>,
     min_lod: u8,
     max_lod: u8,
+    pub order: Option<f32>,
     pub subscribed_stages: RenderStageSubscription,
     part_techniques: Vec<Vec<Handle<Technique>>>,
 
@@ -211,6 +212,7 @@ impl DynamicModel {
             mesh_max_lod,
             min_lod,
             max_lod,
+            order: None,
             part_techniques,
             hash,
             channels: AHashMap::default(),
@@ -465,9 +467,14 @@ impl FeatureRenderer for DynamicModel {
 
         let (_, _, translation) = data.local_to_world.to_scale_rotation_translation();
 
-        let distance = translation.distance(visibility.position);
-        // reversed so further objects are rendered first
-        let distance_normalized = 1.0 - (distance as f64 / visibility.far_plane as f64);
+        let distance_normalized = if let Some(order) = self.order {
+            order as f64 / visibility.far_plane as f64
+        } else {
+            let distance = translation.distance(visibility.position);
+            // reversed so further objects are rendered first
+            1.0 - (distance as f64 / visibility.far_plane as f64)
+        };
+
         let distance_u32 = (distance_normalized.clamp(0.0, 1.0) * u32::MAX as f64) as u32;
 
         let (center, radius) = self.model.bounding_sphere();

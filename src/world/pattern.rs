@@ -316,16 +316,22 @@ pub fn load_component(
             };
             for obj in &objects.unk8 {
                 // cohae: Objects with unk70 set to 5 are a solid red? These don't show up in-game
-                if obj.unk70 == 5 {
+                if obj.unk70 > 5 {
                     continue;
                 }
 
                 let (scale, rotation, translation) = obj.transform.to_scale_rotation_translation();
 
+                let mut model =
+                    DynamicModel::load(renderer, obj.model_ref.entity_model, vec![], vec![])?;
+                model.order = Some(obj.order);
                 let render_obj = RenderObject::new(
-                    format!("sky_object {}", obj.model_ref.entity_model),
+                    format!(
+                        "sky_object {} (order={}, 74={}, 78={})",
+                        obj.model_ref.entity_model, obj.order, obj.unk74, obj.unk78,
+                    ),
                     TfxFeatureRenderer::SkyTransparent,
-                    DynamicModel::load(renderer, obj.model_ref.entity_model, vec![], vec![])?,
+                    model,
                 );
 
                 // TODO(cohae): Again, spawning new entities for each object is kinda dumb
