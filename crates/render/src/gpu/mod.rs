@@ -71,6 +71,7 @@ pub struct SwapchainState {
     pub image_views: Vec<vk::ImageView>,
     pub extent: vk::Extent2D,
     pub render_finished_semaphores: Vec<vk::Semaphore>,
+    pub present_mode: vk::PresentModeKHR,
 }
 
 pub struct Gpu {
@@ -365,6 +366,8 @@ impl Gpu {
             true,
         )?;
 
+        info!("Using present mode: {:?}", swapchain_state.present_mode);
+
         let image_available_semaphores = (0..Self::MAX_FRAMES_IN_FLIGHT)
             .map(|_| unsafe { device.create_semaphore(&vk::SemaphoreCreateInfo::default(), None) })
             .collect::<Result<Vec<_>, _>>()?;
@@ -635,9 +638,6 @@ impl Gpu {
             }
             self.swapchain_loader.destroy_swapchain(old_swapchain, None);
         }
-
-        let extent = self.swapchain_state.read().extent;
-        info!("Resized swapchain to {}x{}", extent.width, extent.height);
 
         Ok(())
     }
@@ -1089,7 +1089,6 @@ fn create_swapchain_state(
         surface_loader.get_physical_device_surface_present_modes(physical_device, surface)?
     };
     let present_mode = select_present_mode(&present_modes, vsync);
-    info!("Using present mode: {:?}", present_mode);
 
     let swapchain_create_info = vk::SwapchainCreateInfoKHR::default()
         .surface(surface)
@@ -1138,6 +1137,7 @@ fn create_swapchain_state(
         image_views,
         extent,
         render_finished_semaphores,
+        present_mode,
     })
 }
 

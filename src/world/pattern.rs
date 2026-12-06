@@ -408,7 +408,7 @@ pub fn load_component(
                     // shadowmap,
                     Icon("light"),
                     ShadowmapMarker,
-                    Label(format!("Deferred Light {}", data.light.taghash())),
+                    // Label(format!("Deferred Light {}", data.light.taghash())),
                 ),
             )?;
         }
