@@ -314,27 +314,6 @@ impl SceneRenderer {
         }
         cmd.end_rendering();
 
-        {
-            self.main_view
-                .gbuffer
-                .uber_depth_half
-                .transition(cmd, IMAGE_STATE_COLOR_ATTACHMENT);
-            // TODO(cohae): Uber depth generation uses compute shaders
-            // cmd.set_render_targets(&[&self.main_view.gbuffer.uber_depth_half], None);
-            self.main_view
-                .gbuffer
-                .uber_depth_half
-                .clear(cmd, [0.0, 0.0, 0.0, 0.0]);
-
-            self.parent.externs.get_mut().shadow_mask.unk10 =
-                self.main_view.gbuffer.uber_depth_half.view().into();
-            self.parent.externs.bump_generation();
-            self.main_view
-                .gbuffer
-                .uber_depth_half
-                .transition(cmd, IMAGE_STATE_SHADER_READ);
-        }
-
         // Copy normals/depth buffer
         {
             let view = &mut self.main_view;
@@ -861,6 +840,10 @@ impl SceneRenderer {
         }
         .into();
 
+        view.gbuffer
+            .uber_depth_eighth
+            .transition(cmd, IMAGE_STATE_COLOR_ATTACHMENT);
+
         #[rustfmt::skip]
         cmd.begin_rendering_rt(
             &[
@@ -878,6 +861,10 @@ impl SceneRenderer {
         );
 
         cmd.end_rendering();
+
+        view.gbuffer
+            .uber_depth_eighth
+            .transition(cmd, IMAGE_STATE_SHADER_READ);
     }
 
     fn render_main_view_overdraw(

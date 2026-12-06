@@ -5,7 +5,7 @@ use ash::vk;
 
 use crate::gpu::{
     Gpu,
-    render_target::{DepthBuffer, RenderTarget, StorageImage},
+    render_target::{DepthBuffer, RenderTarget},
 };
 
 pub struct Gbuffer {
@@ -87,7 +87,7 @@ impl Gbuffer {
                 (resolution.0.div_ceil(4), resolution.1.div_ceil(4)),
             )
             .context("allocating render target")?,
-            uber_depth_eighth: RenderTarget::new_storage(
+            uber_depth_eighth: RenderTarget::new(
                 gpu,
                 "uber_depth_eighth",
                 vk::Format::R16G16_SFLOAT,

@@ -721,6 +721,7 @@ impl Scene {
             // ext.atmosphere.unk1ac = fastrand::f32_inclusive();
             // ext.atmosphere.unk188 = fastrand::f32_inclusive();
             // ext.shadow_mask.unk30 = fastrand::f32_inclusive();
+            ext.shadow_mask.unk10 = view.gbuffer.uber_depth_half.view().into();
 
             // ext.soft_deform.unk10 = Mat4::from_scale_rotation_translation(
             //     Vec3::splat(fastrand::f32_inclusive()),

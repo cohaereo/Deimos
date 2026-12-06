@@ -10,7 +10,7 @@ use crate::{
         alloc::{AllocCategory, ImageAllocDesc, image::Image},
         command_buffer::{IMAGE_STATE_COMPUTE_READ, IMAGE_STATE_COMPUTE_STORAGE},
         command_list::CommandList,
-        render_target::StorageImage,
+        render_target::RenderTarget,
     },
     renderer::{Renderer, fullscreen_pass::FullscreenPass, next_builtin_shader_handle},
 };
@@ -81,12 +81,12 @@ pub struct GtaoRenderer {
     depth_mip_views: [vk::ImageView; DEPTH_MIP_LEVELS as usize],
     depth_full_view: vk::ImageView,
 
-    working_edges: StorageImage,
+    working_edges: RenderTarget,
     working_ao: Image,
     working_ao_uav: vk::ImageView,
-    final_ao: StorageImage,
+    final_ao: RenderTarget,
 
-    stencil_dummy: StorageImage,
+    stencil_dummy: RenderTarget,
 }
 
 impl GtaoRenderer {
@@ -171,9 +171,10 @@ impl GtaoRenderer {
             0,
             1,
         )?;
-        let stencil_dummy = StorageImage::new(
+        let stencil_dummy = RenderTarget::new_storage(
             gpu,
             "gtao_stencil_dummy",
+            vk::Format::R32G32B32A32_UINT,
             vk::Format::R32G32B32A32_UINT,
             (1, 1),
         )?;
@@ -186,17 +187,19 @@ impl GtaoRenderer {
             working_depth,
             depth_mip_views,
             depth_full_view,
-            working_edges: StorageImage::new(
+            working_edges: RenderTarget::new_storage(
                 gpu,
                 "gtao_working_edges",
+                vk::Format::R8_UINT,
                 vk::Format::R8_UINT,
                 resolution,
             )?,
             working_ao,
             working_ao_uav,
-            final_ao: StorageImage::new(
+            final_ao: RenderTarget::new_storage(
                 gpu,
                 "gtao_final_ao",
+                vk::Format::R32G32_SFLOAT,
                 vk::Format::R32G32_SFLOAT,
                 resolution,
             )?,

@@ -329,16 +329,22 @@ impl DepthBuffer {
         self.output_format
     }
 
+    #[inline]
+    pub fn aspect_mask(&self) -> vk::ImageAspectFlags {
+        if self.stencil_enabled {
+            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL
+        } else {
+            vk::ImageAspectFlags::DEPTH
+        }
+    }
+
     pub fn transition(
         &mut self,
         cmd: &vk::CommandBuffer,
         new_state: (vk::ImageLayout, vk::PipelineStageFlags, vk::AccessFlags),
     ) {
-        self.image.layout_barrier(
-            *cmd,
-            vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
-            new_state,
-        );
+        self.image
+            .layout_barrier(*cmd, self.aspect_mask(), new_state);
     }
 
     /// Returns a view to use as a depth/stencil attachment
@@ -389,7 +395,7 @@ impl DepthBuffer {
                     stencil: stencil as u32,
                 },
                 &[vk::ImageSubresourceRange::default()
-                    .aspect_mask(vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL)
+                    .aspect_mask(self.aspect_mask())
                     .layer_count(1)
                     .level_count(1)],
             );
@@ -400,91 +406,5 @@ impl DepthBuffer {
 
     pub const fn resolution(&self) -> (u32, u32) {
         self.size
-    }
-}
-
-pub struct StorageImage {
-    image: Image,
-    view: vk::ImageView,
-    size: (u32, u32),
-}
-
-impl StorageImage {
-    pub fn new(
-        gpu: &Arc<Gpu>,
-        name: &str,
-        format: vk::Format,
-        (width, height): (u32, u32),
-    ) -> anyhow::Result<Self> {
-        let image = gpu.alloc_image(&ImageAllocDesc {
-            name,
-            image_type: vk::ImageType::TYPE_2D,
-            format,
-            extent: vk::Extent3D {
-                width,
-                height,
-                depth: 1,
-            },
-            mip_levels: 1,
-            array_layers: 1,
-            samples: vk::SampleCountFlags::TYPE_1,
-            tiling: vk::ImageTiling::OPTIMAL,
-            usage: vk::ImageUsageFlags::STORAGE
-                | vk::ImageUsageFlags::SAMPLED
-                | vk::ImageUsageFlags::TRANSFER_DST,
-            sharing_mode: vk::SharingMode::EXCLUSIVE,
-            initial_layout: vk::ImageLayout::UNDEFINED,
-            location: gpu_allocator::MemoryLocation::GpuOnly,
-            category: AllocCategory::RenderTarget,
-        })?;
-
-        let view = unsafe {
-            gpu.create_image_view(
-                &vk::ImageViewCreateInfo::default()
-                    .image(image.vk_image())
-                    .view_type(vk::ImageViewType::TYPE_2D)
-                    .format(format)
-                    .subresource_range(
-                        vk::ImageSubresourceRange::default()
-                            .aspect_mask(vk::ImageAspectFlags::COLOR)
-                            .layer_count(1)
-                            .level_count(1),
-                    ),
-                None,
-            )
-        }?;
-
-        Ok(Self {
-            image,
-            view,
-            size: (width, height),
-        })
-    }
-
-    pub const fn resolution(&self) -> (u32, u32) {
-        self.size
-    }
-
-    pub fn resolution_with_recip(&self) -> Vec4 {
-        let (width, height) = self.resolution();
-        Vec4::new(
-            width as f32,
-            height as f32,
-            1.0 / width as f32,
-            1.0 / height as f32,
-        )
-    }
-
-    pub const fn view(&self) -> vk::ImageView {
-        self.view
-    }
-
-    pub fn transition(
-        &mut self,
-        cmd: &vk::CommandBuffer,
-        new_state: (vk::ImageLayout, vk::PipelineStageFlags, vk::AccessFlags),
-    ) {
-        self.image
-            .layout_barrier(*cmd, vk::ImageAspectFlags::COLOR, new_state);
     }
 }
