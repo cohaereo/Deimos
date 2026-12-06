@@ -19,7 +19,7 @@ use crate::{
     task::Task,
     ui::{
         GuiRenderer,
-        scene::{Scene, controller::CameraController},
+        scene::{RenderMode, Scene, controller::CameraController},
         util::{DButton, UiExt},
     },
     world::pattern::load_component,
@@ -62,6 +62,21 @@ impl ActivityTab {
             map.start_load(shared.renderer.clone(), shared.clone());
         }
 
+        let mut scene = Box::new(
+            Scene::new(&shared.renderer.clone(), shared, Camera::default())?
+                .with_controller(CameraController::new_first_person()),
+        );
+
+        // TODO(cohae): This behaviour is currently duplicated from `ui/tabs/map.rs`
+        // Default Cryo Archive to `Shaded (No Sun)`
+        if package_manager()
+            .package_paths
+            .get(&tag.pkg_id())
+            .is_some_and(|p| p.name.contains("marathon_deck"))
+        {
+            scene.render_mode = RenderMode::ShadedNoSun;
+        }
+
         Ok(Self {
             renderer: shared.renderer.clone(),
             shared: shared.clone(),
@@ -70,10 +85,7 @@ impl ActivityTab {
             maps,
             tag,
             name,
-            scene: Box::new(
-                Scene::new(&shared.renderer.clone(), shared, Camera::default())?
-                    .with_controller(CameraController::new_first_person()),
-            ),
+            scene,
         })
     }
 

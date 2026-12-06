@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use ash::vk;
 use deimos_data::tfx::{FixedFunctionState, RenderStage};
 

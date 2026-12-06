@@ -1,10 +1,8 @@
-use std::{cell::RefCell, sync::Arc};
+use std::sync::Arc;
 
-use ahash::HashMap;
 use deimos_data::activity::SActivity;
-use egui::{Atoms, Color32, FontId, IntoAtoms, TextStyle, vec2};
+use egui::{Color32, CornerRadius, FontId, Rect, Stroke, TextStyle, Vec2, include_image, vec2};
 use google_material_symbols::GoogleMaterialSymbols;
-use itertools::Itertools;
 use tiger_parse::TigerReadable;
 use tiger_pkg::{TagHash, package_manager};
 
@@ -18,21 +16,16 @@ use crate::{
 
 pub struct ActivityListTab {
     shared_state: Arc<SharedData>,
-    root_node: ActivityTreeNode,
 
-    all_nodes: Vec<ActivityTreeNode>,
+    activities: Vec<Activity>,
 
-    current_node: RefCell<Vec<usize>>,
-
-    search_query: RefCell<String>,
+    category: ActivityCategory,
+    show_ambient: bool,
 }
 
 impl ActivityListTab {
     pub fn new(shared_state: &Arc<SharedData>) -> Self {
-        let mut destination_nodes = HashMap::<String, Vec<ActivityTreeNode>>::default();
-        let mut expedition_nodes = vec![];
-
-        let mut all_nodes = HashMap::default();
+        let mut activities = vec![];
 
         for (activity_string, tag) in
             package_manager().get_named_tags_by_class(SActivity::ID.unwrap())
@@ -41,277 +34,197 @@ impl ActivityListTab {
                 continue;
             };
 
-            all_nodes.insert(
-                activity_string.clone(),
-                ActivityTreeNode::Leaf {
-                    title: format!("{activity} ({destination})"),
-                    tag,
-                },
-            );
-
-            if activity.ends_with("_ambient") {
-                continue;
-            }
-
-            let leaf = ActivityTreeNode::Leaf {
-                title: activity.to_string(),
+            activities.push(Activity {
+                title: format!("{activity} ({destination})"),
+                name: activity.to_string(),
+                package_name: package_manager()
+                    .package_paths
+                    .get(&tag.pkg_id())
+                    .map_or_else(|| "???".to_string(), |p| p.name.clone()),
                 tag,
-            };
-            let kind = leaf.kind();
-            destination_nodes
-                .entry(destination.to_string())
-                .or_default()
-                .push(leaf.clone());
-
-            if matches!(kind, Some(ActivityKind::Expedition)) {
-                expedition_nodes.push(leaf);
-            }
+            });
         }
-
-        let destination_nodes = destination_nodes
-            .into_iter()
-            .map(|(destination, mut activities)| {
-                activities.sort_by_key(|activity| activity.title().to_string());
-                ActivityTreeNode::Branch {
-                    title: destination,
-                    children: activities,
-                }
-            })
-            .collect_vec();
-
-        let mut all_nodes = all_nodes.into_values().collect_vec();
-        all_nodes.sort_by_key(|node| node.title().to_string());
 
         Self {
             shared_state: shared_state.clone(),
-            root_node: ActivityTreeNode::Branch {
-                title: String::new(),
-                children: vec![
-                    ActivityTreeNode::Branch {
-                        title: format!("{} Expeditions", GoogleMaterialSymbols::Explore),
-                        children: expedition_nodes,
-                    },
-                    ActivityTreeNode::Branch {
-                        title: format!("{} Packages", GoogleMaterialSymbols::Package2),
-                        children: destination_nodes,
-                    },
-                ],
-            },
-            all_nodes,
-            search_query: String::new().into(),
-            current_node: vec![0].into(),
+            activities,
+            category: ActivityCategory::Expeditions,
+            show_ambient: false,
         }
     }
 
-    pub fn ui(&self, ui: &mut egui::Ui) -> TabResult {
+    pub fn ui(&mut self, ui: &mut egui::Ui) -> TabResult {
         let mut result = TabResult::Continue;
-        self.node_children_ui(ui, &self.root_node, 0, &mut result);
-        result
-    }
 
-    /// Draws a branch node's children
-    fn node_children_ui(
-        &self,
-        ui: &mut egui::Ui,
-        node: &ActivityTreeNode,
-        depth: usize,
-        result: &mut TabResult,
-    ) {
-        let ActivityTreeNode::Branch { children, .. } = node else {
-            ui.label("TODO: leaf in root nodes");
-            return;
-        };
-
-        let current_selected = self.current_node.borrow().get(depth).copied();
-        egui::Panel::left(format!("activity_node_depth{depth}")).show(ui, |ui| {
+        egui::Panel::left("activity category list").show(ui, |ui| {
             ui.style_mut().text_styles.insert(
                 TextStyle::Body,
                 FontId::new(24.0, egui::FontFamily::Name("khinterference".into())),
             );
 
-            if depth == 0 {
-                ui.add(
-                    egui::TextEdit::singleline(&mut *self.search_query.borrow_mut())
-                        .hint_text("Search"),
-                );
-            }
+            for category in ActivityCategory::VARIANTS {
+                let btn = if category == &self.category {
+                    DButton::new_black(category.label())
+                } else {
+                    DButton::new(category.label())
+                };
 
-            if depth == 0 && !self.search_query.borrow().is_empty() {
-                egui::ScrollArea::vertical()
-                    .id_salt("activity_list_nodes_search")
-                    .auto_shrink([true, false])
-                    .show(ui, |ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        let query = &*self.search_query.borrow();
-                        for child in self
-                            .all_nodes
-                            .iter()
-                            .filter(|child| child.title().to_lowercase().contains(query))
-                        {
-                            #[allow(clippy::collapsible_if)]
-                            if let ActivityTreeNode::Leaf { title, tag } = child {
-                                if DButton::new_black(child.atoms())
-                                    .min_size(vec2(768.0, 32.0))
-                                    .stroke(1.0, child.stroke_color())
-                                    // .fill(child.bg_color())
-                                    .ui(ui)
-                                    .clicked()
-                                {
-                                    match ActivityTab::new(&self.shared_state, *tag, title.clone())
-                                    {
-                                        Ok(tab) => {
-                                            *result = TabResult::Open(Tab::Activity(tab));
-                                        }
-                                        Err(err) => {
-                                            // TODO(cohae): Error popup
-                                            error!("Failed to open activity tab: {err:?}");
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    });
-            } else {
-                egui::ScrollArea::vertical()
-                    .id_salt("activity_list_nodes")
-                    .auto_shrink([true, false])
-                    .show(ui, |ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        for (i, child) in children.iter().enumerate() {
-                            match child {
-                                ActivityTreeNode::Branch { .. } => {
-                                    let btn = if Some(i) == current_selected {
-                                        DButton::new_black(child.atoms())
-                                    } else {
-                                        DButton::new(child.atoms()) //.fill(child.bg_color())
-                                    }
-                                    .stroke(1.0, child.stroke_color())
-                                    .min_size(vec2(512.0, 32.0))
-                                    .ui(ui);
-
-                                    if btn.clicked() {
-                                        self.current_node.borrow_mut().truncate(depth);
-                                        self.current_node.borrow_mut().push(i);
-                                    }
-                                }
-                                ActivityTreeNode::Leaf { title, tag } => {
-                                    if DButton::new((child.atoms(), format!("({tag})")))
-                                        .min_size(vec2(512.0, 32.0))
-                                        .stroke(1.0, child.stroke_color())
-                                        // .fill(child.bg_color())
-                                        .ui(ui)
-                                        .clicked()
-                                    {
-                                        match ActivityTab::new(
-                                            &self.shared_state,
-                                            *tag,
-                                            title.clone(),
-                                        ) {
-                                            Ok(tab) => {
-                                                *result = TabResult::Open(Tab::Activity(tab));
-                                            }
-                                            Err(err) => {
-                                                // TODO(cohae): Error popup
-                                                error!("Failed to open activity tab: {err:?}");
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    });
+                if btn.min_size(vec2(320.0, 32.0)).ui(ui).clicked() {
+                    self.category = *category;
+                }
             }
         });
 
-        let next_node = self.current_node.borrow().get(depth).copied();
-        if let Some(next_node) = next_node {
-            self.node_children_ui(ui, &children[next_node], depth + 1, result);
+        egui::CentralPanel::default().show(ui, |ui: &mut egui::Ui| {
+            ui.spacing_mut().item_spacing = Vec2::splat(8.0);
+            if self.category == ActivityCategory::All {
+                ui.horizontal(|ui| {
+                    ui.style_mut().interaction.tooltip_delay = 0.0;
+                        ui.checkbox(&mut self.show_ambient, "Show ambient activities");
+                    let (_,  info_point) = ui.allocate_exact_size(Vec2::splat(16.0),egui::Sense::hover());
+                    ui.painter().text(
+                        info_point.rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        GoogleMaterialSymbols::Info.to_string(),
+                        egui::FontId::proportional(16.0),
+                        if info_point.hovered() { Color32::WHITE } else { Color32::DARK_GRAY }
+                    );
+                    if info_point.hovered() {
+                        info_point.show_tooltip_text("Ambient activities are used as base for other activities, and generally won't contain gameplay elements");
+                    }
+                });
+            }
+            ui.spacing_mut().item_spacing = Vec2::splat(16.0);
+
+            ui.horizontal_wrapped(|ui| {
+                for a in self
+                    .activities
+                    .iter()
+                    .filter(|a| self.show_ambient || !a.name.ends_with("ambient"))
+                {
+                    if let Some(category_kind) = self.category.kind() && a.kind() != Some(category_kind) {
+                        continue;
+                    }
+
+                    if let Some(res) = self.activity_card(ui, a) {
+                        result = res;
+                    }
+                }
+            });
+        });
+
+        result
+    }
+
+    fn activity_card(&self, ui: &mut egui::Ui, activity: &Activity) -> Option<TabResult> {
+        let banner_size = vec2(440.0, 136.0) * 1.25;
+        let banner = match activity.package_name.as_str() {
+            "outpost" => include_image!("../../../assets/ui/maps/outpost.png"),
+            "t4_marsh" => include_image!("../../../assets/ui/maps/dire_marsh.png"),
+            "perimeter" => include_image!("../../../assets/ui/maps/perimeter.png"),
+            "marathon_deck_001" => include_image!("../../../assets/ui/maps/cryo_archive.png"),
+            "orbit_goliath" => include_image!("../../../assets/ui/maps/orbit.png"),
+            _ => include_image!("../../../assets/ui/maps/unknown.png"),
+        };
+
+        let (rect, mut response) =
+            ui.allocate_exact_size(banner_size + vec2(0.0, 36.0), egui::Sense::click());
+        response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+
+        ui.painter().rect(
+            rect,
+            CornerRadius::same(8),
+            Color32::BLACK,
+            Stroke::new(
+                if response.hovered() { 1.0 } else { 0.0 },
+                Color32::DARK_GRAY,
+            ),
+            egui::StrokeKind::Outside,
+        );
+
+        egui::Image::new(banner)
+            .corner_radius(CornerRadius {
+                ne: 8,
+                nw: 8,
+                sw: 0,
+                se: 0,
+            })
+            .paint_at(ui, Rect::from_min_size(rect.min, banner_size));
+
+        ui.painter().text(
+            rect.min + vec2(8.0, banner_size.y + 18.0),
+            egui::Align2::LEFT_CENTER,
+            &activity.title,
+            egui::FontId::proportional(if activity.title.len() > 24 {
+                14.0
+            } else {
+                16.0
+            }),
+            Color32::WHITE,
+        );
+
+        if response.clicked() {
+            match ActivityTab::new(&self.shared_state, activity.tag, activity.name.clone()) {
+                Ok(o) => Some(TabResult::Open(Tab::Activity(o))),
+                Err(e) => {
+                    // TODO(cohae): Report this in UI
+                    error!("Failed to load activity {}: {e}", activity.tag);
+                    None
+                }
+            }
+        } else {
+            None
         }
     }
 }
 
-#[derive(Clone)]
-enum ActivityTreeNode {
-    Leaf { title: String, tag: TagHash },
-    Branch { title: String, children: Vec<Self> },
+struct Activity {
+    /// Text displayed under the card
+    title: String,
+    /// The raw activity name
+    name: String,
+    package_name: String,
+    tag: TagHash,
 }
 
-impl ActivityTreeNode {
-    fn title(&self) -> &str {
-        match self {
-            Self::Leaf { title, .. } | Self::Branch { title, .. } => title,
-        }
-    }
-
+impl Activity {
     fn kind(&self) -> Option<ActivityKind> {
-        let title = self.title();
-
-        let kind = match title.to_lowercase().as_str() {
-            v if v.starts_with("exp_") || v.starts_with("expedition") => ActivityKind::Expedition,
+        let kind = match self.name.to_lowercase().as_str() {
+            v if v.starts_with("exp_") || v.contains("expedition") => ActivityKind::Expedition,
             _ => return None,
         };
 
         Some(kind)
     }
-
-    fn atoms<'a>(&'a self) -> Atoms<'a> {
-        let title = self.title();
-
-        if let Some(_kind) = self.kind() {
-            (
-                // kind.icon().atom_size(Vec2::splat(32.0)),
-                "",
-                title.to_string(),
-            )
-                .into_atoms()
-        } else {
-            title.into_atoms()
-        }
-    }
-
-    fn color(&self) -> Color32 {
-        self.kind().map_or(Color32::WHITE, |k| k.color())
-    }
-
-    fn stroke_color(&self) -> Color32 {
-        self.color().gamma_multiply(1.7)
-    }
-
-    // fn bg_color(&self) -> Color32 {
-    //     let c = self.color();
-    //     if c == Color32::WHITE {
-    //         Color32::TRANSPARENT
-    //     } else {
-    //         c.gamma_multiply(0.33)
-    //     }
-    // }
 }
 
+#[derive(PartialEq, Eq)]
 enum ActivityKind {
     Expedition,
 }
 
-impl ActivityKind {
-    // fn icon(&self) -> ImageSource<'static> {
-    //     match self {
-    //         ActivityKind::Crucible => icons::CRUCIBLE,
-    //         ActivityKind::Raid => icons::RAID,
-    //         ActivityKind::IronBanner => icons::IRON_BANNER,
-    //         ActivityKind::Trials => icons::OSIRIS,
-    //         ActivityKind::Gambit => icons::GAMBIT,
-    //         ActivityKind::Dungeon => icons::DUNGEON,
-    //         ActivityKind::Patrol => icons::PATROL,
-    //         ActivityKind::LostSector => icons::LOST_SECTOR,
-    //         ActivityKind::Strike => icons::STRIKE,
-    //         ActivityKind::Exotic => icons::ENGRAM,
-    //         ActivityKind::Quest => icons::QUEST,
-    //         ActivityKind::Mission => icons::QUEST,
-    //     }
-    // }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ActivityCategory {
+    Expeditions,
+    All,
+}
 
-    const fn color(&self) -> Color32 {
+impl ActivityCategory {
+    const VARIANTS: &[Self] = &[Self::Expeditions, Self::All];
+
+    const fn kind(&self) -> Option<ActivityKind> {
         match self {
-            Self::Expedition => Color32::WHITE,
+            Self::Expeditions => Some(ActivityKind::Expedition),
+            Self::All => None,
+        }
+    }
+
+    fn label(&self) -> String {
+        match self {
+            Self::Expeditions => {
+                format!("{} Expeditions", GoogleMaterialSymbols::Explore)
+            }
+            Self::All => format!("{} All", GoogleMaterialSymbols::Package2),
         }
     }
 }
