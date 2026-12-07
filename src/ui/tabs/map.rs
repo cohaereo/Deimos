@@ -12,7 +12,7 @@ use crate::{
     task::Task,
     ui::{
         GuiRenderer,
-        scene::{RenderMode, Scene, controller::CameraController},
+        scene::{Scene, SceneRenderMode, controller::CameraController},
         util::UiExt,
     },
     world::pattern::load_component,
@@ -52,7 +52,7 @@ impl MapTab {
             .get(&tag.pkg_id())
             .is_some_and(|p| p.name.contains("marathon_deck"))
         {
-            scene.render_mode = RenderMode::ShadedNoSun;
+            scene.render_mode = SceneRenderMode::ShadedNoSun;
         }
 
         Ok(Self {

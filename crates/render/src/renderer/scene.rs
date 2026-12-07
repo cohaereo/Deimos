@@ -34,6 +34,7 @@ use crate::{
     renderer::{
         Renderer,
         cascades::CascadeCalculator,
+        globals::GlobalPipelines,
         gtao::GtaoRenderer,
         object::{RenderObject, RenderObjectHandle},
         packet::{FramePacket, RenderPerFrameNode, RenderPerViewNode, SubmitNode, ViewPacket},
@@ -42,6 +43,7 @@ use crate::{
     tfx::{
         externs::DownsampleTextureGeneric,
         scope::FrameScope,
+        technique::Technique,
         view::{ShadedView, ViewSettings},
     },
     visibility::{ViewVisibility, frustum::Frustum},
@@ -140,7 +142,7 @@ impl SceneRenderer {
         &mut self,
         cmd: &mut CommandList,
         visibility: &ViewVisibility,
-        debug_pipeline: Option<DebugPipeline>,
+        mode: RenderMode,
         draw_sun_shadows: bool,
     ) {
         self.parent.externs.reset_global_channel_frequencies();
@@ -206,7 +208,7 @@ impl SceneRenderer {
             }
         }
 
-        if draw_sun_shadows && debug_pipeline.is_none_or(|d| d.needs_sun_shadows()) {
+        if draw_sun_shadows && mode.needs_sun_shadows() {
             self.render_shadow_views(&gpu, cmd);
         } else {
             for view in &mut self.main_view.shadow_views {
@@ -217,9 +219,11 @@ impl SceneRenderer {
 
         self.render_local_light_shadow_views(&gpu, cmd);
 
-        match debug_pipeline {
-            Some(DebugPipeline::Overdraw) => self.render_main_view_overdraw(&gpu, cmd, visibility),
-            _ => self.render_main_view(&gpu, cmd, visibility, debug_pipeline),
+        match mode {
+            RenderMode::Debug(DebugMode::Overdraw) => {
+                self.render_main_view_overdraw(&gpu, cmd, visibility);
+            }
+            _ => self.render_main_view(&gpu, cmd, visibility, mode),
         }
     }
 
@@ -228,8 +232,7 @@ impl SceneRenderer {
         gpu: &Arc<Gpu>,
         cmd: &mut CommandList,
         visibility: &ViewVisibility,
-
-        debug_pipeline: Option<DebugPipeline>,
+        mode: RenderMode,
     ) {
         let _scope = gpu.profiler_scope(cmd, "render_main_view");
         self.parent.externs.bump_generation();
@@ -253,7 +256,7 @@ impl SceneRenderer {
         }
         self.parent.globals.scopes.view.bind(cmd);
 
-        let use_hdri = debug_pipeline == Some(DebugPipeline::LookDev);
+        let use_hdri = mode == RenderMode::Shaded(ShadingMode::LookDev);
 
         self.main_view
             .gbuffer
@@ -394,7 +397,7 @@ impl SceneRenderer {
             cascade.depth.transition(cmd, IMAGE_STATE_SHADER_READ);
         }
 
-        if debug_pipeline.is_none_or(|d| d.needs_sun_shadows()) {
+        if mode.needs_sun_shadows() {
             let shadow_cascades = self
                 .main_view
                 .shadow_views
@@ -522,8 +525,7 @@ impl SceneRenderer {
         }
 
         cmd.set_ffstate(FixedFunctionState::new(Some(0), Some(15), Some(1), Some(1)));
-
-        if let Some(debug_pipeline) = debug_pipeline {
+        {
             #[rustfmt::skip]
             cmd.begin_rendering_rt(
                 &[
@@ -533,41 +535,12 @@ impl SceneRenderer {
                 vk::RenderingFlags::empty()
             );
 
-            let p = &self.parent.globals.pipelines;
-            let technique = match debug_pipeline {
-                DebugPipeline::LookDev => &p.deferred_shading,
-                DebugPipeline::GlobalLightingShading => &p.global_lighting_and_shading,
-                DebugPipeline::DeferredShading => &p.deferred_shading,
-                DebugPipeline::DeferredShadingNoAtm => &p.deferred_shading_no_atm,
-                DebugPipeline::Albedo => &p.debug_source_color,
-                DebugPipeline::Smoothness => &p.debug_specular_smoothness,
-                DebugPipeline::Metalness => &p.debug_metalness,
-                DebugPipeline::AmbientOcclusion => &p.debug_ambient_occlusion,
-                DebugPipeline::Emission => &p.debug_emissive,
-                DebugPipeline::EmissionIntensity => &p.debug_emissive_intensity,
-                DebugPipeline::Transmission => &p.debug_transmission,
-                DebugPipeline::Overcoat => &p.debug_colored_overcoat_id,
-                DebugPipeline::DepthEdges => &p.debug_depth_edges,
-                DebugPipeline::WorldNormal => &p.debug_world_normal,
-                DebugPipeline::LightDiffuse => &p.debug_diffuse_light,
-                DebugPipeline::LightSpecular => &p.debug_specular_light,
-
-                DebugPipeline::Overdraw => &p.global_lighting_and_shading,
-            };
-
-            self.parent
-                .execute_global_pipeline(cmd, technique, &format!("{debug_pipeline:?}"));
+            self.parent.execute_global_pipeline(
+                cmd,
+                mode.technique(&self.parent.globals.pipelines),
+                &format!("{mode:?}"),
+            );
             cmd.end_rendering();
-        } else {
-            self.main_view
-                .gbuffer
-                .albedo
-                .transition(cmd, IMAGE_STATE_TRANSFER_SRC);
-            self.main_view
-                .output
-                .transition(cmd, IMAGE_STATE_TRANSFER_DST);
-
-            cmd.copy_render_target(&self.main_view.gbuffer.albedo, &self.main_view.postprocess);
         }
 
         if use_hdri && self.settings.draw_hdri_background {
@@ -584,10 +557,7 @@ impl SceneRenderer {
             cmd.end_rendering();
         }
 
-        if self.gtao.settings.enabled
-            && debug_pipeline
-                .is_some_and(|pipeline| pipeline.is_shaded() || pipeline == DebugPipeline::LookDev)
-        {
+        if self.gtao.settings.enabled && mode.is_shaded() {
             let _scope = self.parent.gpu.profiler_scope(cmd, "submit_ao");
 
             self.main_view
@@ -659,10 +629,7 @@ impl SceneRenderer {
             }
         }
 
-        if self.ssr.settings.enabled
-            && debug_pipeline
-                .is_some_and(|pipeline| pipeline.is_shaded() || pipeline == DebugPipeline::LookDev)
-        {
+        if self.ssr.settings.enabled && mode.is_shaded() {
             let _scope = self.parent.gpu.profiler_scope(cmd, "submit_ssr");
 
             let constants = SsrConstants::new(
@@ -761,7 +728,8 @@ impl SceneRenderer {
             self.apply_volume_fog(cmd);
         }
 
-        if debug_pipeline.is_none_or(|d| d.is_shaded()) {
+        // TODO(cohae): Debug mode techniques are currently executed twice. They're fairly light, so it's not a big deal, but it's ugly
+        if mode.is_debug() {
             self.main_view
                 .postprocess
                 .transition(cmd, IMAGE_STATE_SHADER_READ);
@@ -772,7 +740,7 @@ impl SceneRenderer {
             self.parent.externs.get_mut().postprocess.input0 =
                 self.main_view.postprocess.view().into();
 
-            cmd.set_ffstate(FixedFunctionState::new(Some(0), Some(15), Some(1), Some(1)));
+            cmd.set_ffstate(FixedFunctionState::new(Some(0), Some(0), Some(0), Some(0)));
 
             #[rustfmt::skip]
             cmd.begin_rendering_rt(
@@ -785,8 +753,8 @@ impl SceneRenderer {
 
             self.parent.execute_global_pipeline(
                 cmd,
-                &self.parent.globals.pipelines.final_combine,
-                "final_combine",
+                mode.technique(&self.parent.globals.pipelines),
+                &format!("{mode:?} (debug as final pass)"),
             );
 
             cmd.end_rendering();
@@ -819,11 +787,14 @@ impl SceneRenderer {
 
         {
             let (width, height) = view.gbuffer.depth.resolution();
-            renderer
+            if let Err(e) = renderer
                 .globals
                 .compute
                 .uber_depth_default
-                .dispatch(cmd, [width.div_ceil(16), height.div_ceil(16), 1]);
+                .dispatch(cmd, [width.div_ceil(16), height.div_ceil(16), 1])
+            {
+                error!("Failed to submit uber_depth_default: {e}");
+            }
         }
 
         view.gbuffer
@@ -1332,12 +1303,21 @@ fn record_submit_chunk(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DebugPipeline {
+pub enum RenderMode {
+    Shaded(ShadingMode),
+    Debug(DebugMode),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShadingMode {
     LookDev,
     GlobalLightingShading,
     DeferredShading,
     DeferredShadingNoAtm,
+}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DebugMode {
     Albedo,
     Smoothness,
     Metalness,
@@ -1355,26 +1335,57 @@ pub enum DebugPipeline {
     LightSpecular,
 }
 
-impl DebugPipeline {
+impl RenderMode {
     pub const fn is_shaded(&self) -> bool {
-        matches!(
-            self,
-            Self::GlobalLightingShading | Self::DeferredShading | Self::DeferredShadingNoAtm
-        )
+        matches!(self, Self::Shaded(_))
+    }
+
+    pub const fn is_debug(&self) -> bool {
+        matches!(self, Self::Debug(_))
     }
 
     pub const fn needs_sun_shadows(&self) -> bool {
         matches!(
             self,
-            Self::LookDev
-                | Self::GlobalLightingShading
-                | Self::DeferredShadingNoAtm
-                | Self::LightDiffuse
-                | Self::LightSpecular
+            Self::Shaded(
+                ShadingMode::LookDev
+                    | ShadingMode::GlobalLightingShading
+                    | ShadingMode::DeferredShadingNoAtm
+            ) | Self::Debug(DebugMode::LightDiffuse | DebugMode::LightSpecular)
         )
     }
 
     pub const fn aa_enabled(&self) -> bool {
-        self.is_shaded() || matches!(self, Self::DepthEdges | Self::WorldNormal)
+        self.is_shaded()
+            || matches!(
+                self,
+                Self::Debug(DebugMode::DepthEdges | DebugMode::WorldNormal)
+            )
+    }
+
+    pub fn technique<'a>(&self, p: &'a GlobalPipelines) -> &'a Technique {
+        match self {
+            Self::Shaded(m) => match m {
+                ShadingMode::LookDev => &p.deferred_shading,
+                ShadingMode::GlobalLightingShading => &p.global_lighting_and_shading,
+                ShadingMode::DeferredShading => &p.deferred_shading,
+                ShadingMode::DeferredShadingNoAtm => &p.deferred_shading_no_atm,
+            },
+            Self::Debug(m) => match m {
+                DebugMode::Albedo => &p.debug_source_color,
+                DebugMode::Smoothness => &p.debug_specular_smoothness,
+                DebugMode::Metalness => &p.debug_metalness,
+                DebugMode::AmbientOcclusion => &p.debug_ambient_occlusion,
+                DebugMode::Emission => &p.debug_emissive,
+                DebugMode::EmissionIntensity => &p.debug_emissive_intensity,
+                DebugMode::Transmission => &p.debug_transmission,
+                DebugMode::Overcoat => &p.debug_colored_overcoat_id,
+                DebugMode::DepthEdges => &p.debug_depth_edges,
+                DebugMode::WorldNormal => &p.debug_world_normal,
+                DebugMode::LightDiffuse => &p.debug_diffuse_light,
+                DebugMode::LightSpecular => &p.debug_specular_light,
+                DebugMode::Overdraw => &p.global_lighting_and_shading,
+            },
+        }
     }
 }

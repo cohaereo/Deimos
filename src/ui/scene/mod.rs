@@ -20,7 +20,7 @@ use deimos_render::{
         Renderer,
         atmosphere::SunDirections,
         cascades::CascadeCalculator,
-        scene::{DebugPipeline, SceneRenderer},
+        scene::{DebugMode, RenderMode, SceneRenderer, ShadingMode},
     },
     tfx::externs::{self, UberDepth, get_global_channel_name},
     visibility::{ViewVisibility, frustum::Frustum},
@@ -56,7 +56,7 @@ pub struct Scene {
     camera: Camera,
     pub controller: CameraController,
     subscribed_features: FeatureRendererSubscription,
-    pub render_mode: RenderMode,
+    pub render_mode: SceneRenderMode,
     draw_sun_shadows: bool,
 
     // World
@@ -104,7 +104,7 @@ impl Scene {
             camera,
             controller: CameraController::new_first_person(),
             subscribed_features: FeatureRendererSubscription::all(),
-            render_mode: RenderMode::Lookdev,
+            render_mode: SceneRenderMode::Lookdev,
             draw_sun_shadows: false,
 
             world: World::new(),
@@ -469,7 +469,7 @@ impl Scene {
     }
 
     pub fn update_sun_angles(&mut self) {
-        if self.render_mode == RenderMode::Lookdev {
+        if self.render_mode == SceneRenderMode::Lookdev {
             self.scene_renderer.set_global_channel_by_name(
                 "sun_light_direction",
                 vec3(0.510, 0.317, 0.799).extend(0.0),
@@ -1945,7 +1945,7 @@ impl Scene {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RenderMode {
+pub enum SceneRenderMode {
     Lookdev,
     Shaded,
     ShadedNoSun,
@@ -1972,7 +1972,7 @@ pub enum RenderMode {
     LightSpecular,
 }
 
-impl RenderMode {
+impl SceneRenderMode {
     /// Returns true if the render mode UI changed the value
     pub fn ui(&mut self, ui: &mut Ui) -> bool {
         ui.style_mut()
@@ -2033,27 +2033,27 @@ impl RenderMode {
     }
 }
 
-impl From<RenderMode> for Option<DebugPipeline> {
-    fn from(val: RenderMode) -> Self {
+impl From<SceneRenderMode> for RenderMode {
+    fn from(val: SceneRenderMode) -> Self {
         match val {
-            RenderMode::Lookdev => Some(DebugPipeline::LookDev),
-            RenderMode::Shaded => Some(DebugPipeline::GlobalLightingShading),
-            RenderMode::ShadedNoSun => Some(DebugPipeline::DeferredShading),
-            RenderMode::ShadingOnly => Some(DebugPipeline::DeferredShadingNoAtm),
+            SceneRenderMode::Lookdev => Self::Shaded(ShadingMode::LookDev),
+            SceneRenderMode::Shaded => Self::Shaded(ShadingMode::GlobalLightingShading),
+            SceneRenderMode::ShadedNoSun => Self::Shaded(ShadingMode::DeferredShading),
+            SceneRenderMode::ShadingOnly => Self::Shaded(ShadingMode::DeferredShadingNoAtm),
             // RenderMode::Matcap => Some(DebugPipeline::Matcap),
-            RenderMode::Albedo => Some(DebugPipeline::Albedo),
-            RenderMode::Smoothness => Some(DebugPipeline::Smoothness),
-            RenderMode::Metalness => Some(DebugPipeline::Metalness),
-            RenderMode::AmbientOcclusion => Some(DebugPipeline::AmbientOcclusion),
-            RenderMode::Emission => Some(DebugPipeline::Emission),
-            RenderMode::EmissionIntensity => Some(DebugPipeline::EmissionIntensity),
-            RenderMode::Transmission => Some(DebugPipeline::Transmission),
-            RenderMode::IridescenceId => Some(DebugPipeline::Overcoat),
-            RenderMode::DepthEdges => Some(DebugPipeline::DepthEdges),
-            RenderMode::WorldNormal => Some(DebugPipeline::WorldNormal),
-            RenderMode::Overdraw => Some(DebugPipeline::Overdraw),
-            RenderMode::LightDiffuse => Some(DebugPipeline::LightDiffuse),
-            RenderMode::LightSpecular => Some(DebugPipeline::LightSpecular),
+            SceneRenderMode::Albedo => Self::Debug(DebugMode::Albedo),
+            SceneRenderMode::Smoothness => Self::Debug(DebugMode::Smoothness),
+            SceneRenderMode::Metalness => Self::Debug(DebugMode::Metalness),
+            SceneRenderMode::AmbientOcclusion => Self::Debug(DebugMode::AmbientOcclusion),
+            SceneRenderMode::Emission => Self::Debug(DebugMode::Emission),
+            SceneRenderMode::EmissionIntensity => Self::Debug(DebugMode::EmissionIntensity),
+            SceneRenderMode::Transmission => Self::Debug(DebugMode::Transmission),
+            SceneRenderMode::IridescenceId => Self::Debug(DebugMode::Overcoat),
+            SceneRenderMode::DepthEdges => Self::Debug(DebugMode::DepthEdges),
+            SceneRenderMode::WorldNormal => Self::Debug(DebugMode::WorldNormal),
+            SceneRenderMode::Overdraw => Self::Debug(DebugMode::Overdraw),
+            SceneRenderMode::LightDiffuse => Self::Debug(DebugMode::LightDiffuse),
+            SceneRenderMode::LightSpecular => Self::Debug(DebugMode::LightSpecular),
         }
     }
 }
