@@ -1102,17 +1102,6 @@ impl Scene {
     }
 
     fn show_settings_ui(&mut self, ui: &mut Ui) {
-        ui.label(format!("Camera Pos: {:.1?}", self.camera.position));
-        ui.label(format!(
-            "Camera Yaw/Pitch: {:.1}/{:.1}",
-            self.controller.yaw_pitch().x,
-            self.controller.yaw_pitch().y
-        ));
-        // ui.label(format!("Camera Forward: {:.3?}", self.camera.forward()));
-
-        let (bearing, dir) = compass_heading(self.camera.forward());
-        ui.label(format!("Heading {} ({:.1}°)", dir, bearing));
-
         ui.style_mut()
             .text_styles
             .insert(TextStyle::Body, FontId::proportional(16.0));
@@ -1161,19 +1150,6 @@ impl Scene {
         });
 
         ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().button_padding = vec2(4.0, 1.0);
-            ui.spacing_mut().interact_size = egui::vec2(100.0, 32.0);
-            let ext = self.renderer.externs.get_mut();
-            egui::DragValue::new(&mut ext.decal.unk20.x)
-                .fixed_decimals(2)
-                .speed(0.01)
-                .ui(ui);
-            egui::DragValue::new(&mut ext.decal.unk20.y)
-                .fixed_decimals(2)
-                .speed(0.01)
-                .ui(ui);
-        });
 
         // ui.checkbox(&mut view_settings.autoexposure, "Auto-exposure")
         //     .setting_description_tooltip(
@@ -1193,25 +1169,47 @@ impl Scene {
         //     .ui(ui);
         // }
 
-        ui.strong("Exposure Scale");
-        ui.spacing_mut().slider_width = ui.available_width() * 0.75;
+        ui.spacing_mut().slider_width = ui.available_width() * 0.6;
         egui::Slider::new(
             &mut self.scene_renderer.settings.exposure_scale,
-            0.001..=4.0,
+            0.005..=4.0,
         )
+        .text("Exposure Scale")
         .logarithmic(true)
         .show_value(true)
         .ui(ui);
 
-        ui.strong("Exposure Illum Relative");
-        ui.spacing_mut().slider_width = ui.available_width() * 0.75;
         egui::Slider::new(
             &mut self.scene_renderer.settings.exposure_illum_relative,
             0.01..=2.0,
         )
+        .text("Exposure Illum Scale")
         .logarithmic(false)
         .show_value(true)
         .ui(ui);
+
+        egui::Slider::new(&mut self.camera.fov_y, 10.0..=120.0)
+            .text("Camera FOV")
+            .show_value(true)
+            .ui(ui);
+
+        // ui.spacing_mut().slider_width = 256.0;
+        let mut resolution_scale = self.scene_renderer.main_view.resolution_scale();
+        if ui
+            .add(
+                egui::Slider::new(&mut resolution_scale, 0.25..=2.0)
+                    .step_by(0.25)
+                    .text("Resolution Scale")
+                    .custom_formatter(|value, _| format!("{:.0}%", value * 100.0)),
+            )
+            .changed()
+        {
+            self.scene_renderer
+                .main_view
+                .set_resolution_scale(resolution_scale);
+        }
+
+        ui.separator();
 
         ui.add_space(4.0);
 
@@ -1224,10 +1222,17 @@ impl Scene {
                 (self.time_of_day / 3600.0 * 24.0).floor() as u32,
                 ((self.time_of_day / 3600.0 * 24.0 * 60.0) % 60.0).floor() as u32
             ));
+
+            ui.checkbox(
+                &mut self.animate_time_of_day,
+                RichText::new("Automate").weak(),
+            )
+            .on_hover_text("Animate time of day");
         });
 
         ui.spacing_mut().slider_width = ui.available_width();
 
+        // Day/night slider
         const DAYNIGHT_GRADIENT: ImageSource<'static> =
             egui::include_image!("../../../assets/ui/daynight_gradient_bar.png");
         Image::new(DAYNIGHT_GRADIENT).paint_at(
@@ -1249,18 +1254,17 @@ impl Scene {
                 .ui(ui);
         });
 
-        ui.checkbox(&mut self.animate_time_of_day, "Automate Time")
-            .on_hover_text("Automatically animate time of day");
+        let weather_slider_width = ui.available_width() * 0.75;
+        ui.spacing_mut().slider_width = weather_slider_width;
 
         // Raininess slider
-        ui.strong("Raininess");
         const RAININESS_GRADIENT: ImageSource<'static> =
             egui::include_image!("../../../assets/ui/raininess_gradient_bar.png");
         Image::new(RAININESS_GRADIENT).paint_at(
             ui,
             Rect::from_min_size(
                 ui.cursor().min + vec2(0.0, 6.0),
-                Vec2::new(ui.available_width(), 8.0),
+                Vec2::new(weather_slider_width, 8.0),
             ),
         );
 
@@ -1270,20 +1274,20 @@ impl Scene {
                 egui::Stroke::new(8.0_f32, egui::Color32::WHITE);
 
             egui::Slider::new(&mut self.raininess, 0.0..=1.0)
+                .text("Raininess")
                 .show_value(false)
                 .handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.5 })
                 .ui(ui);
         });
 
         // Heat cascade slider
-        ui.strong("Heat Cascade");
         const HEAT_CASCADE_GRADIENT: ImageSource<'static> =
             egui::include_image!("../../../assets/ui/heat_cascade_gradient_bar.png");
         Image::new(HEAT_CASCADE_GRADIENT).paint_at(
             ui,
             Rect::from_min_size(
                 ui.cursor().min + vec2(0.0, 6.0),
-                Vec2::new(ui.available_width(), 8.0),
+                Vec2::new(weather_slider_width, 8.0),
             ),
         );
 
@@ -1293,41 +1297,13 @@ impl Scene {
                 egui::Stroke::new(8.0_f32, egui::Color32::WHITE);
 
             egui::Slider::new(&mut self.heat_cascade, 0.0..=1.0)
+                .text("Heat Cascade")
                 .show_value(false)
                 .handle_shape(egui::style::HandleShape::Rect { aspect_ratio: 0.5 })
                 .ui(ui);
         });
 
-        ui.spacing_mut().slider_width = ui.available_width() * 0.75;
-        egui::Slider::new(&mut self.camera.fov_y, 10.0..=120.0)
-            .text("Camera FOV")
-            .show_value(true)
-            .ui(ui);
-
-        ui.spacing_mut().slider_width = 256.0;
-        let mut resolution_scale = self.scene_renderer.main_view.resolution_scale();
-        if ui
-            .add(
-                egui::Slider::new(&mut resolution_scale, 0.25..=2.0)
-                    .step_by(0.25)
-                    .text("Resolution Scale")
-                    .custom_formatter(|value, _| format!("{:.0}%", value * 100.0)),
-            )
-            .changed()
-        {
-            self.scene_renderer
-                .main_view
-                .set_resolution_scale(resolution_scale);
-        }
-
         ui.separator();
-
-        // ui.checkbox(&mut view_settings.vertex_ao, "Vertex AO")
-        //     .setting_description_tooltip(
-        //         "Enables ambient occlusion based on mesh vertex data.\nCan highly impact the look \
-        //              and feel of a scene, as it darkens indoor areas and crevices.",
-        //         PerformanceImpact::None,
-        //     );
 
         // ui.checkbox(&mut view_settings.bloom, "Bloom")
         //     .setting_description_tooltip(
@@ -1335,11 +1311,6 @@ impl Scene {
         //         PerformanceImpact::Low,
         //     );
 
-        // ui.checkbox(&mut view_settings.volumetrics, "Volumetrics")
-        //     .setting_description_tooltip(
-        //         "Enables volumetric lighting effects, such as light shafts and fog.",
-        //         PerformanceImpact::Medium,
-        //     );
         // ui.checkbox(&mut view_settings.shadows, "Local Shadows")
         //     .setting_description_tooltip(
         //         "Enables (static) shadows for local lights.",
@@ -1371,6 +1342,12 @@ impl Scene {
             PerformanceImpact::Medium,
         );
 
+        // ui.checkbox(&mut view_settings.anti_aliasing, "Anti-Aliasing")
+        //     .setting_description_tooltip(
+        //         "Enables FXAA anti-aliasing to smooth out jagged edges.",
+        //         PerformanceImpact::Low,
+        //     );
+
         ui.checkbox(
             &mut self.scene_renderer.ssr.settings.enabled,
             "Screen Space Reflections (SSR)",
@@ -1379,35 +1356,6 @@ impl Scene {
             "Enables screen-space reflections for smooth surfaces",
             PerformanceImpact::Medium,
         );
-
-        if self.scene_renderer.ssr.settings.enabled {
-            ui.add(
-                egui::Slider::new(&mut self.scene_renderer.ssr.settings.intensity, 0.0..=2.0)
-                    .text("SSR Intensity"),
-            );
-            ui.add(
-                egui::Slider::new(
-                    &mut self.scene_renderer.ssr.settings.max_distance,
-                    0.0..=500.0,
-                )
-                .text("SSR Max Ray Distance"),
-            );
-            ui.add(
-                egui::Slider::new(&mut self.scene_renderer.ssr.settings.thickness, 0.0..=0.1)
-                    .text("SSR Thickness"),
-            );
-            ui.add(
-                egui::Slider::new(&mut self.scene_renderer.ssr.settings.max_steps, 1..=100)
-                    .text("SSR Max Steps"),
-            );
-            ui.add(
-                egui::Slider::new(
-                    &mut self.scene_renderer.ssr.settings.smoothness_threshold,
-                    0.0..=1.0,
-                )
-                .text("SSR Smoothness Threshold"),
-            );
-        }
 
         ui.checkbox(
             &mut self.scene_renderer.gtao.settings.enabled,
@@ -1420,29 +1368,23 @@ impl Scene {
                 "Enables Umbra3 occlusion culling for geometry.",
                 PerformanceImpact::High,
             );
+        ui.separator();
 
-        // ui.checkbox(&mut view_settings.anti_aliasing, "Anti-Aliasing")
-        //     .setting_description_tooltip(
-        //         "Enables FXAA anti-aliasing to smooth out jagged edges.",
-        //         PerformanceImpact::Low,
-        //     );
+        ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
 
-        // ui.collapsing("Advanced", |ui| {
-        //         ui.checkbox(&mut view_settings.multithreading, "Multi-threaded Submit")
-        //             .setting_description_tooltip(
-        //                 "Enables multi-threaded submission of commands to the GPU. May improve \
-        //                  performance on systems with many CPU cores, but can introduce stuttering on \
-        //                  older systems",
-        //                 PerformanceImpact::High,
-        //             );
+        ui.style_mut()
+            .text_styles
+            .insert(TextStyle::Body, FontId::monospace(12.0));
 
-        //         ui.checkbox(&mut view_settings.hzb_culling, "HZB Culling")
-        //             .setting_description_tooltip(
-        //                 "Enables Hierarchical Z-Buffer (HZB) culling to optimize rendering by \
-        //                  discarding occluded objects.",
-        //                 PerformanceImpact::High,
-        //             );
-        //     });
+        ui.weak(format!("Camera Pos:   {:.1?}", self.camera.position));
+        ui.weak(format!(
+            "Camera Angle: {:.1}/{:.1}",
+            self.controller.yaw_pitch().x,
+            self.controller.yaw_pitch().y
+        ));
+
+        let (bearing, dir) = compass_heading(self.camera.forward());
+        ui.weak(format!("Heading:      {} ({:.1}°)", dir, bearing));
     }
 
     fn show_gizmo_list(&mut self, ui: &mut Ui) {
