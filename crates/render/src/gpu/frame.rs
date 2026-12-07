@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -6,7 +7,7 @@ use ash::vk;
 use parking_lot::Mutex;
 
 use crate::gpu::{
-    alloc::{descriptor::DescriptorHeap, upload::UploadHeap},
+    alloc::{AllocContext, descriptor::DescriptorHeap, upload::UploadHeap},
     fence::GpuFence,
     profiler::FrameProfiler,
 };
@@ -23,23 +24,25 @@ pub struct FrameContext {
 }
 
 impl FrameContext {
+    pub const UPLOAD_HEAP_SIZE: u64 = 64 * 1024 * 1024;
+    pub const DESCRIPTOR_HEAP_SIZE: u64 = 64 * 1024 * 1024;
+
     pub fn new(
-        device: ash::Device,
-        upload_memory_type_index: u32,
+        alloc: &Arc<AllocContext>,
         descriptor_offset_alignment: u64,
         queue_family_index: u32,
         secondary_pool_count: usize,
         timestamp_period: f32,
     ) -> anyhow::Result<Self> {
-        let mb = 1024 * 1024;
+        let device = &alloc.device;
         let secondary =
-            SecondaryCommandBuffers::new(&device, queue_family_index, secondary_pool_count)
+            SecondaryCommandBuffers::new(device, queue_family_index, secondary_pool_count)
                 .context("Failed to allocate secondary command buffers")?;
-        let profiler = FrameProfiler::new(&device, timestamp_period)
+        let profiler = FrameProfiler::new(device, timestamp_period)
             .context("Failed to create frame profiler")?;
 
         Ok(Self {
-            upload: UploadHeap::new(device.clone(), upload_memory_type_index, 64 * mb)
+            upload: UploadHeap::new(alloc, Self::UPLOAD_HEAP_SIZE)
                 .context("Failed to allocate UploadHeap")?,
             descriptor_pool: unsafe {
                 device.create_descriptor_pool(
@@ -53,9 +56,8 @@ impl FrameContext {
                 )?
             },
             descriptors: DescriptorHeap::new(
-                device,
-                upload_memory_type_index,
-                64 * mb,
+                alloc,
+                Self::DESCRIPTOR_HEAP_SIZE,
                 descriptor_offset_alignment as usize,
             )
             .context("Failed to allocate DescriptorRing")?,

@@ -1,12 +1,16 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
 
-use anyhow::Context;
 use ash::vk;
+use gpu_allocator::MemoryLocation;
+
+use crate::gpu::alloc::{AllocCategory, AllocContext, BufferAllocDesc, buffer::MappedBuffer};
 
 pub struct DescriptorHeap {
+    memory: MappedBuffer,
     mapped_ptr: *mut u8,
-    device: ash::Device,
-    device_memory: vk::DeviceMemory,
     buffer: vk::Buffer,
 
     gpu_base: vk::DeviceAddress,
@@ -20,51 +24,39 @@ impl DescriptorHeap {
     /// Extra padding applied as workaround to a `VK_ERROR_OUT_OF_DEVICE_MEMORY` issue with renderdoc
     const ALLOCATION_PADDING: u64 = 64 * 1024;
 
-    pub fn new(
-        device: ash::Device,
-        memory_type_index: u32,
-        capacity: u64,
-        alignment: usize,
-    ) -> anyhow::Result<Self> {
+    pub fn new(ctx: &Arc<AllocContext>, capacity: u64, alignment: usize) -> anyhow::Result<Self> {
+        let memory = MappedBuffer::new(
+            ctx,
+            &BufferAllocDesc {
+                name: "descriptor_heap",
+                size: capacity + Self::ALLOCATION_PADDING,
+                usage: vk::BufferUsageFlags::RESOURCE_DESCRIPTOR_BUFFER_EXT
+                    | vk::BufferUsageFlags::SAMPLER_DESCRIPTOR_BUFFER_EXT,
+                flags: vk::BufferCreateFlags::empty(),
+                location: MemoryLocation::CpuToGpu,
+                category: AllocCategory::FrameHeaps,
+            },
+        )?;
+        let mapped_ptr = memory.mapped_ptr().as_ptr();
+
         unsafe {
-            let mut allocate_flags = vk::MemoryAllocateFlagsInfo::default()
-                .flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
-            let allocate_info = vk::MemoryAllocateInfo::default()
-                .push_next(&mut allocate_flags)
-                .allocation_size(capacity + Self::ALLOCATION_PADDING)
-                .memory_type_index(memory_type_index);
-            let device_memory = device.allocate_memory(&allocate_info, None)?;
-            let buffer = device.create_buffer(
-                &vk::BufferCreateInfo::default().size(capacity).usage(
-                    vk::BufferUsageFlags::RESOURCE_DESCRIPTOR_BUFFER_EXT
-                        | vk::BufferUsageFlags::SAMPLER_DESCRIPTOR_BUFFER_EXT
-                        | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS,
-                ),
-                None,
-            )?;
-            device.bind_buffer_memory(buffer, device_memory, 0)?;
-
-            let gpu_base = device
-                .get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(buffer));
-            let mapped_ptr = device
-                .map_memory(device_memory, 0, capacity, vk::MemoryMapFlags::empty())
-                .context("failed to map descriptor buffer memory")?
-                .cast::<u8>();
-
             mapped_ptr.write_bytes(0x00, alignment);
-
-            Ok(Self {
-                device,
-                mapped_ptr,
-                device_memory,
-                buffer,
-                gpu_base,
-                head: AtomicUsize::new(alignment),
-                capacity: capacity as usize,
-                alignment,
-                num_allocations: AtomicUsize::new(0),
-            })
         }
+
+        Ok(Self {
+            mapped_ptr,
+            buffer: memory.vk_buffer(),
+            gpu_base: memory.device_address(),
+            memory,
+            head: AtomicUsize::new(alignment),
+            capacity: capacity as usize,
+            alignment,
+            num_allocations: AtomicUsize::new(0),
+        })
+    }
+
+    pub fn memory_properties(&self) -> vk::MemoryPropertyFlags {
+        self.memory.memory_properties()
     }
 
     pub fn reset(&self) {
@@ -115,15 +107,5 @@ impl DescriptorHeap {
 
     pub fn num_allocations(&self) -> usize {
         self.num_allocations.load(Ordering::Relaxed)
-    }
-}
-
-impl Drop for DescriptorHeap {
-    fn drop(&mut self) {
-        unsafe {
-            self.device.unmap_memory(self.device_memory);
-            self.device.destroy_buffer(self.buffer, None);
-            self.device.free_memory(self.device_memory, None);
-        }
     }
 }

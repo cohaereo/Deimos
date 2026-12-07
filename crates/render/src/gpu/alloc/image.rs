@@ -2,7 +2,7 @@ use std::mem::ManuallyDrop;
 
 use ash::vk;
 
-use crate::gpu::alloc::guard::Resource;
+use crate::gpu::{alloc::guard::Resource, cmd_image_layout_barrier_range};
 
 pub struct Image {
     pub(super) image: vk::Image,
@@ -41,7 +41,8 @@ impl Image {
         let (new_layout, new_stage, new_access) = new_state;
         let (current_layout, current_stage, current_access) = self.current_state;
 
-        self.resource.gpu.cmd_image_layout_barrier_range(
+        cmd_image_layout_barrier_range(
+            self.resource.device(),
             cmd,
             self.image,
             vk::ImageSubresourceRange::default()
@@ -63,9 +64,9 @@ impl Image {
 
 impl Drop for Image {
     fn drop(&mut self) {
-        let gpu = self.resource.gpu.clone();
+        let ctx = self.resource.ctx.clone();
         unsafe {
-            gpu.bin_resource(ManuallyDrop::take(&mut self.resource));
+            ctx.bin_resource(ManuallyDrop::take(&mut self.resource));
         }
     }
 }

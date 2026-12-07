@@ -1,17 +1,82 @@
-use std::{mem::ManuallyDrop, ptr::NonNull};
+use std::{mem::ManuallyDrop, ptr::NonNull, sync::Arc};
 
 use ash::vk;
+use gpu_allocator::vulkan::{AllocationCreateDesc, AllocationScheme};
 
-use crate::gpu::{alloc::guard::Resource, command_list::ConstantBufferView};
+use crate::gpu::{
+    alloc::{
+        AllocContext, BufferAllocDesc,
+        guard::{Resource, ResourceKind},
+    },
+    command_list::ConstantBufferView,
+};
 
-pub struct Buffer {
+pub struct MappedBuffer {
     pub(super) buffer: vk::Buffer,
     pub(super) addr: vk::DeviceAddress,
     pub(super) size: u64,
     pub(super) resource: ManuallyDrop<Resource>,
 }
 
-impl Buffer {
+impl MappedBuffer {
+    pub fn new(ctx: &Arc<AllocContext>, desc: &BufferAllocDesc<'_>) -> anyhow::Result<Self> {
+        let device = &ctx.device;
+        unsafe {
+            let buffer = device.create_buffer(
+                &vk::BufferCreateInfo::default()
+                    .size(desc.size)
+                    .flags(desc.flags)
+                    .usage(desc.usage | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS),
+                None,
+            )?;
+            let requirements = device.get_buffer_memory_requirements(buffer);
+
+            let allocation = match ctx.allocator.lock().allocate(&AllocationCreateDesc {
+                name: desc.name,
+                requirements,
+                location: desc.location,
+                linear: true,
+                allocation_scheme: AllocationScheme::GpuAllocatorManaged,
+            }) {
+                Ok(allocation) => allocation,
+                Err(e) => {
+                    device.destroy_buffer(buffer, None);
+                    return Err(e.into());
+                }
+            };
+
+            let size = allocation.size();
+            ctx.stats.record(desc.category, size);
+
+            let mut buffer = Self {
+                buffer,
+                addr: 0,
+                size: desc.size,
+                resource: ManuallyDrop::new(Resource {
+                    ctx: Arc::clone(ctx),
+                    kind: ResourceKind::Buffer(buffer),
+                    allocation: ManuallyDrop::new(allocation),
+                    category: desc.category,
+                    size,
+                }),
+            };
+
+            device.bind_buffer_memory(
+                buffer.buffer,
+                buffer.resource.allocation.memory(),
+                buffer.resource.allocation.offset(),
+            )?;
+            buffer.addr = device.get_buffer_device_address(
+                &vk::BufferDeviceAddressInfo::default().buffer(buffer.buffer),
+            );
+
+            Ok(buffer)
+        }
+    }
+
+    pub fn memory_properties(&self) -> vk::MemoryPropertyFlags {
+        self.resource.memory_properties()
+    }
     pub fn mapped_ptr(&self) -> NonNull<u8> {
         self.resource
             .allocation
@@ -51,11 +116,11 @@ impl Buffer {
     }
 }
 
-impl Drop for Buffer {
+impl Drop for MappedBuffer {
     fn drop(&mut self) {
-        let gpu = self.resource.gpu.clone();
+        let ctx = self.resource.ctx.clone();
         unsafe {
-            gpu.bin_resource(ManuallyDrop::take(&mut self.resource));
+            ctx.bin_resource(ManuallyDrop::take(&mut self.resource));
         }
     }
 }

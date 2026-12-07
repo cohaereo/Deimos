@@ -2,7 +2,7 @@ use std::{ffi::CString, mem::ManuallyDrop, sync::Arc};
 
 use ash::vk;
 
-use crate::gpu::{Gpu, alloc::AllocCategory};
+use crate::gpu::alloc::{AllocCategory, AllocContext};
 
 pub enum ResourceKind {
     Image(vk::Image),
@@ -10,7 +10,7 @@ pub enum ResourceKind {
 }
 
 pub struct Resource {
-    pub(super) gpu: Arc<Gpu>,
+    pub(super) ctx: Arc<AllocContext>,
     pub(super) kind: ResourceKind,
     pub(super) allocation: ManuallyDrop<gpu_allocator::vulkan::Allocation>,
     pub(super) category: AllocCategory,
@@ -18,8 +18,12 @@ pub struct Resource {
 }
 
 impl Resource {
-    pub const fn gpu(&self) -> &Arc<Gpu> {
-        &self.gpu
+    pub fn device(&self) -> &ash::Device {
+        &self.ctx.device
+    }
+
+    pub fn memory_properties(&self) -> vk::MemoryPropertyFlags {
+        self.allocation.memory_properties()
     }
 
     pub fn set_debug_name<A: AsRef<str>>(&self, name: A) {
@@ -33,7 +37,9 @@ impl Resource {
 
         #[cfg(debug_assertions)]
         unsafe {
-            self.gpu.debug_loader.set_debug_utils_object_name(&info);
+            if let Err(e) = self.ctx.debug_loader.set_debug_utils_object_name(&info) {
+                error!("Failed to set object name: {e}");
+            }
         };
     }
 }
@@ -41,17 +47,17 @@ impl Resource {
 impl Drop for Resource {
     fn drop(&mut self) {
         unsafe {
-            self.gpu
+            self.ctx
                 .allocator
                 .lock()
                 .free(ManuallyDrop::take(&mut self.allocation))
                 .unwrap();
             match &self.kind {
-                ResourceKind::Image(image) => self.gpu.device.destroy_image(*image, None),
-                ResourceKind::Buffer(buffer) => self.gpu.device.destroy_buffer(*buffer, None),
+                ResourceKind::Image(image) => self.ctx.device.destroy_image(*image, None),
+                ResourceKind::Buffer(buffer) => self.ctx.device.destroy_buffer(*buffer, None),
             }
         }
 
-        self.gpu.alloc_stats.unrecord(self.category, self.size);
+        self.ctx.stats.unrecord(self.category, self.size);
     }
 }

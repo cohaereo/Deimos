@@ -9,11 +9,11 @@ use tiger_pkg::{TagHash, package_manager};
 
 use crate::gpu::{
     Gpu,
-    alloc::{AllocCategory, BufferAllocDesc, buffer::Buffer},
+    alloc::{AllocCategory, BufferAllocDesc, buffer::MappedBuffer},
 };
 
 pub struct VertexBuffer {
-    buffer: Buffer,
+    buffer: MappedBuffer,
 
     pub size: u32,
     pub length: u32,
@@ -88,7 +88,7 @@ impl VertexBuffer {
 
     pub fn bind_single(&self, cmd: &vk::CommandBuffer, slot: u32) {
         unsafe {
-            self.buffer().resource().gpu().cmd_bind_vertex_buffers(
+            self.buffer().resource().device().cmd_bind_vertex_buffers(
                 *cmd,
                 slot,
                 &[self.buffer.vk_buffer()],
@@ -97,7 +97,7 @@ impl VertexBuffer {
         }
     }
 
-    pub const fn buffer(&self) -> &Buffer {
+    pub const fn buffer(&self) -> &MappedBuffer {
         &self.buffer
     }
 }

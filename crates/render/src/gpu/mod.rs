@@ -13,7 +13,6 @@ pub mod profiler;
 pub mod render_target;
 
 use std::{
-    any::Any,
     backtrace::{Backtrace, BacktraceStatus},
     ffi::{CStr, c_void},
     sync::{
@@ -42,7 +41,7 @@ use tracing::info;
 
 use crate::{
     gpu::{
-        alloc::{AllocCategory, AllocStats, ImageAllocDesc, image::Image},
+        alloc::{AllocCategory, AllocContext, ImageAllocDesc, image::Image},
         command_buffer::CommandBuffer,
         descriptor::DescriptorSizes,
         fence::GpuFence,
@@ -92,8 +91,7 @@ pub struct Gpu {
     pub swapchain_state: RwLock<SwapchainState>,
     vsync: AtomicBool,
 
-    allocator: Mutex<Allocator>,
-    pub alloc_stats: AllocStats,
+    pub alloc: Arc<AllocContext>,
 
     image_available_semaphores: Vec<vk::Semaphore>,
     in_flight_fences: Vec<vk::Fence>,
@@ -111,8 +109,6 @@ pub struct Gpu {
     pub(crate) frames: [FrameContext; Self::MAX_FRAMES_IN_FLIGHT],
     pub(crate) frame_index: AtomicUsize,
     pub(crate) frame_fence: GpuFence,
-    /// List of resources to be destroyed after the frame is finished.
-    bin: Mutex<Vec<(Box<dyn Any + Send>, u8)>>,
 
     // TODO(cohae): This belongs in renderer
     pub extern_source: RwLock<BaseExternSource>,
@@ -445,28 +441,28 @@ impl Gpu {
             ),
         })?;
 
-        let memory_types =
-            unsafe { instance.get_physical_device_memory_properties(physical_device) };
-        let upload_memory_type_index = memory_types
-            .memory_types
-            .iter()
-            .enumerate()
-            .find(|(_, memory_type)| {
-                memory_type.property_flags.contains(
-                    vk::MemoryPropertyFlags::HOST_VISIBLE
-                        | vk::MemoryPropertyFlags::HOST_COHERENT
-                        | vk::MemoryPropertyFlags::DEVICE_LOCAL,
-                )
-            })
-            .map(|(index, _)| index)
-            .context("No suitable upload memory type found")?
-            as u32;
+        let alloc = Arc::new(AllocContext::new(
+            device.clone(),
+            allocator,
+            #[cfg(debug_assertions)]
+            debug_utils::Device::new(&instance, &device),
+        ));
 
-        info!(
-            "Selected upload memory type {} for upload ring ({:?})",
-            upload_memory_type_index,
-            memory_types.memory_types[upload_memory_type_index as usize].property_flags
-        );
+        let frames = (0..Self::MAX_FRAMES_IN_FLIGHT)
+            .map(|i| {
+                FrameContext::new(
+                    &alloc,
+                    descriptor_offset_alignment,
+                    graphics_queue_family_idx as u32,
+                    rayon::current_num_threads() + 1,
+                    props.limits.timestamp_period,
+                )
+                .with_context(|| format!("Failed to create frame context {i}"))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let frames: [FrameContext; Self::MAX_FRAMES_IN_FLIGHT] = frames
+            .try_into()
+            .unwrap_or_else(|_| unreachable!("frame count mismatch"));
 
         Ok(Self {
             pipeline_cache: RwLock::new(PipelineCache::new(
@@ -491,7 +487,7 @@ impl Gpu {
             vsync: AtomicBool::new(true),
             image_available_semaphores,
 
-            allocator: allocator.into(),
+            alloc,
 
             in_flight_fences,
 
@@ -502,23 +498,10 @@ impl Gpu {
             upload_command_buffer_used: AtomicBool::new(false),
             upload_command_buffer_fence,
 
-            frames: std::array::from_fn(|_| {
-                FrameContext::new(
-                    device.clone(),
-                    upload_memory_type_index,
-                    descriptor_offset_alignment,
-                    graphics_queue_family_idx as u32,
-                    rayon::current_num_threads() + 1,
-                    props.limits.timestamp_period,
-                )
-                .expect("Failed to create frame context")
-            }),
+            frames,
             frame_index: AtomicUsize::new(0),
             frame_fence: GpuFence::new(&device)?,
 
-            bin: Mutex::new(Vec::new()),
-
-            alloc_stats: Default::default(),
             extern_source: RwLock::new(BaseExternSource::None),
             magic_textures: MagicTextureContainer::default(),
             descriptor_sizes,
@@ -743,27 +726,18 @@ impl Gpu {
         src_access: vk::AccessFlags,
         dst_access: vk::AccessFlags,
     ) {
-        let barrier = vk::ImageMemoryBarrier::default()
-            .old_layout(old_layout)
-            .new_layout(new_layout)
-            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .image(image)
-            .subresource_range(subresource_range)
-            .src_access_mask(src_access)
-            .dst_access_mask(dst_access);
-
-        unsafe {
-            self.device.cmd_pipeline_barrier(
-                command_buffer,
-                src_stage,
-                dst_stage,
-                vk::DependencyFlags::empty(),
-                &[],
-                &[],
-                &[barrier],
-            );
-        }
+        cmd_image_layout_barrier_range(
+            &self.device,
+            command_buffer,
+            image,
+            subresource_range,
+            old_layout,
+            new_layout,
+            src_stage,
+            dst_stage,
+            src_access,
+            dst_access,
+        );
     }
 
     /// Acquires the next swapchain image.
@@ -851,18 +825,7 @@ impl Gpu {
             .expect("wait for frame completion");
         frame.begin_frame(&self.device);
 
-        let _to_bin = self
-            .bin
-            .lock()
-            .extract_if(.., |(_res, lifetime)| {
-                if *lifetime == 0 {
-                    true
-                } else {
-                    *lifetime -= 1;
-                    false
-                }
-            })
-            .collect::<Vec<_>>();
+        self.alloc.collect_garbage();
 
         frame
     }
@@ -1211,4 +1174,40 @@ unsafe extern "system" fn debug_message_callback(
     }
 
     vk::FALSE
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn cmd_image_layout_barrier_range(
+    device: &ash::Device,
+    command_buffer: vk::CommandBuffer,
+    image: vk::Image,
+    subresource_range: vk::ImageSubresourceRange,
+    old_layout: vk::ImageLayout,
+    new_layout: vk::ImageLayout,
+    src_stage: vk::PipelineStageFlags,
+    dst_stage: vk::PipelineStageFlags,
+    src_access: vk::AccessFlags,
+    dst_access: vk::AccessFlags,
+) {
+    let barrier = vk::ImageMemoryBarrier::default()
+        .old_layout(old_layout)
+        .new_layout(new_layout)
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .image(image)
+        .subresource_range(subresource_range)
+        .src_access_mask(src_access)
+        .dst_access_mask(dst_access);
+
+    unsafe {
+        device.cmd_pipeline_barrier(
+            command_buffer,
+            src_stage,
+            dst_stage,
+            vk::DependencyFlags::empty(),
+            &[],
+            &[],
+            &[barrier],
+        );
+    }
 }

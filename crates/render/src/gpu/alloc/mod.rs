@@ -6,6 +6,7 @@ pub mod staging;
 pub mod upload;
 
 use std::{
+    any::Any,
     ffi::CString,
     mem::ManuallyDrop,
     sync::{
@@ -15,13 +16,19 @@ use std::{
     time::Duration,
 };
 
+#[cfg(debug_assertions)]
+use ash::ext::debug_utils;
 use ash::vk;
-use gpu_allocator::{MemoryLocation, vulkan::AllocationCreateDesc};
+use gpu_allocator::{
+    MemoryLocation,
+    vulkan::{AllocationCreateDesc, Allocator},
+};
+use parking_lot::Mutex;
 
 use crate::gpu::{
     Gpu,
     alloc::{
-        buffer::Buffer,
+        buffer::MappedBuffer,
         guard::{Resource, ResourceKind},
         image::Image,
     },
@@ -34,11 +41,12 @@ pub enum AllocCategory {
     Texture,
     RenderTarget,
     Shadowmap,
+    FrameHeaps,
     Miscellaneous,
 }
 
 impl AllocCategory {
-    pub const COUNT: usize = 6;
+    pub const COUNT: usize = 7;
 
     pub const ALL: [Self; Self::COUNT] = [
         Self::VertexBuffer,
@@ -46,6 +54,7 @@ impl AllocCategory {
         Self::Texture,
         Self::RenderTarget,
         Self::Shadowmap,
+        Self::FrameHeaps,
         Self::Miscellaneous,
     ];
 
@@ -56,6 +65,7 @@ impl AllocCategory {
             Self::Texture => "Textures",
             Self::RenderTarget => "Render targets",
             Self::Shadowmap => "Shadowmaps",
+            Self::FrameHeaps => "Frame heaps",
             Self::Miscellaneous => "Miscellaneous",
         }
     }
@@ -127,49 +137,62 @@ pub struct ImageAllocDesc<'a> {
     pub category: AllocCategory,
 }
 
-impl Gpu {
-    pub fn alloc_buffer(self: &Arc<Self>, desc: &BufferAllocDesc<'_>) -> anyhow::Result<Buffer> {
-        unsafe {
-            let buffer = self.create_buffer(
-                &vk::BufferCreateInfo::default()
-                    .size(desc.size)
-                    .flags(desc.flags)
-                    .usage(desc.usage | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS),
-                None,
-            )?;
-            let requirements = self.get_buffer_memory_requirements(buffer);
+pub struct AllocContext {
+    pub device: ash::Device,
+    pub(crate) allocator: Mutex<Allocator>,
+    pub stats: AllocStats,
+    bin: Mutex<Vec<(Box<dyn Any + Send>, u8)>>,
+    #[cfg(debug_assertions)]
+    pub debug_loader: debug_utils::Device,
+}
 
-            let allocation = self.allocator.lock().allocate(&AllocationCreateDesc {
-                name: desc.name,
-                requirements,
-                location: desc.location,
-                linear: true,
-                allocation_scheme: gpu_allocator::vulkan::AllocationScheme::GpuAllocatorManaged,
-            })?;
-            self.bind_buffer_memory(buffer, allocation.memory(), allocation.offset())?;
+impl AllocContext {
+    const BIN_LIFETIME: u8 = 4;
 
-            let size = allocation.size();
-            self.alloc_stats.record(desc.category, size);
-
-            let addr = self
-                .get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(buffer));
-
-            Ok(Buffer {
-                buffer,
-                addr,
-                size: desc.size,
-                resource: ManuallyDrop::new(Resource {
-                    gpu: Arc::clone(self),
-                    kind: ResourceKind::Buffer(buffer),
-                    allocation: ManuallyDrop::new(allocation),
-                    category: desc.category,
-                    size,
-                }),
-            })
+    pub fn new(
+        device: ash::Device,
+        allocator: Allocator,
+        #[cfg(debug_assertions)] debug_loader: debug_utils::Device,
+    ) -> Self {
+        Self {
+            device,
+            allocator: Mutex::new(allocator),
+            stats: AllocStats::default(),
+            bin: Mutex::new(Vec::new()),
+            #[cfg(debug_assertions)]
+            debug_loader,
         }
     }
 
-    pub fn alloc_upload_buffer(self: &Arc<Self>, size: u64) -> anyhow::Result<Buffer> {
+    pub fn bin_resource<T: 'static + Send>(&self, resource: T) {
+        self.bin
+            .try_lock_for(Duration::from_secs(5))
+            .expect("Failed to acquire bin lock")
+            .push((Box::new(resource), Self::BIN_LIFETIME));
+    }
+
+    pub(crate) fn collect_garbage(&self) {
+        let _expired = self
+            .bin
+            .lock()
+            .extract_if(.., |(_res, lifetime)| {
+                if *lifetime == 0 {
+                    true
+                } else {
+                    *lifetime -= 1;
+                    false
+                }
+            })
+            .collect::<Vec<_>>();
+    }
+}
+
+impl Gpu {
+    pub fn alloc_buffer(&self, desc: &BufferAllocDesc<'_>) -> anyhow::Result<MappedBuffer> {
+        MappedBuffer::new(&self.alloc, desc)
+    }
+
+    pub fn alloc_upload_buffer(&self, size: u64) -> anyhow::Result<MappedBuffer> {
         self.alloc_buffer(&BufferAllocDesc {
             name: "generic_upload_buffer",
             size,
@@ -180,7 +203,7 @@ impl Gpu {
         })
     }
 
-    pub fn alloc_image(self: &Arc<Self>, desc: &ImageAllocDesc<'_>) -> anyhow::Result<Image> {
+    pub fn alloc_image(&self, desc: &ImageAllocDesc<'_>) -> anyhow::Result<Image> {
         unsafe {
             let image = self.create_image(
                 &vk::ImageCreateInfo::default()
@@ -214,22 +237,26 @@ impl Gpu {
 
             let requirements = self.get_image_memory_requirements(image);
 
-            let allocation = self.allocator.lock().allocate(&AllocationCreateDesc {
-                name: desc.name,
-                requirements,
-                location: desc.location,
-                linear: true,
-                allocation_scheme: gpu_allocator::vulkan::AllocationScheme::GpuAllocatorManaged,
-            })?;
+            let allocation = self
+                .alloc
+                .allocator
+                .lock()
+                .allocate(&AllocationCreateDesc {
+                    name: desc.name,
+                    requirements,
+                    location: desc.location,
+                    linear: true,
+                    allocation_scheme: gpu_allocator::vulkan::AllocationScheme::GpuAllocatorManaged,
+                })?;
             self.bind_image_memory(image, allocation.memory(), allocation.offset())?;
 
             let size = allocation.size();
-            self.alloc_stats.record(desc.category, size);
+            self.alloc.stats.record(desc.category, size);
 
             Ok(Image {
                 image,
                 resource: ManuallyDrop::new(Resource {
-                    gpu: Arc::clone(self),
+                    ctx: Arc::clone(&self.alloc),
                     kind: ResourceKind::Image(image),
                     allocation: ManuallyDrop::new(allocation),
                     category: desc.category,
@@ -244,13 +271,6 @@ impl Gpu {
                 ),
             })
         }
-    }
-
-    pub fn bin_resource<T: 'static + Send>(&self, resource: T) {
-        self.bin
-            .try_lock_for(Duration::from_secs(5))
-            .expect("Failed to acquire bin lock")
-            .push((Box::new(resource), 4));
     }
 }
 
@@ -268,7 +288,7 @@ impl Gpu {
 
         let mut r = MemoryStats {
             total_bytes_used,
-            allocations: std::array::from_fn(|i| self.alloc_stats.category(AllocCategory::ALL[i])),
+            allocations: std::array::from_fn(|i| self.alloc.stats.category(AllocCategory::ALL[i])),
             // descriptor_heap_used: resource_heap.used(),
             // descriptor_heap_capacity: resource_heap.capacity(),
             num_descriptor_ring_allocations: self.previous_frame().descriptors.num_allocations(),

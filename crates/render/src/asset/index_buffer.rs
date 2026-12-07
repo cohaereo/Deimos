@@ -9,11 +9,11 @@ use tiger_pkg::{TagHash, package_manager};
 
 use crate::gpu::{
     Gpu,
-    alloc::{AllocCategory, BufferAllocDesc, buffer::Buffer},
+    alloc::{AllocCategory, BufferAllocDesc, buffer::MappedBuffer},
 };
 
 pub struct IndexBuffer {
-    pub buffer: Buffer,
+    pub buffer: MappedBuffer,
     /// Amount of elements in the buffer
     pub length: usize,
     pub index_type: vk::IndexType,
@@ -84,7 +84,7 @@ impl IndexBuffer {
 
     pub fn bind(&self, cmd: &vk::CommandBuffer) {
         unsafe {
-            self.buffer.resource().gpu().cmd_bind_index_buffer(
+            self.buffer.resource().device().cmd_bind_index_buffer(
                 *cmd,
                 self.buffer.vk_buffer(),
                 0,

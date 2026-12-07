@@ -6,7 +6,7 @@ use gpu_allocator::MemoryLocation;
 
 use crate::gpu::{
     Gpu,
-    alloc::{AllocCategory, BufferAllocDesc, buffer::Buffer},
+    alloc::{AllocCategory, BufferAllocDesc, buffer::MappedBuffer},
     command_list::{BufferResource, CommandList, ConstantBufferView},
 };
 
@@ -152,7 +152,7 @@ use crate::gpu::{
 /// Immutable GPU-only buffer
 pub struct ImmutableBuffer {
     gpu: Arc<Gpu>,
-    buffer: Buffer,
+    buffer: MappedBuffer,
     view: vk::BufferView,
     size: u64,
     view_format: vk::Format,
@@ -242,7 +242,7 @@ impl ImmutableBuffer {
         self.buffer.cbv()
     }
 
-    pub const fn buffer(&self) -> &Buffer {
+    pub const fn buffer(&self) -> &MappedBuffer {
         &self.buffer
     }
 
