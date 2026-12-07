@@ -137,7 +137,7 @@ tfx_global_scopes! {
     transparent_advanced, sdsm_bias_and_scale_textures, terrain,
     postprocess, cui_bitmap, cui_standard, ui_font, cui_hud,
     particle_transforms, particle_location_metadata, cubemap_volume,
-    gear_plated_textures, generic_array
+    gear_plated_textures, generic_array, player_centered_cascaded_grid
 }
 
 macro_rules! tfx_global_pipelines {

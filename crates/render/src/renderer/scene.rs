@@ -255,6 +255,12 @@ impl SceneRenderer {
             ext.view.derive_matrices(self.main_view.output.resolution());
         }
         self.parent.globals.scopes.view.bind(cmd);
+        // TODO(cohae): Figure this scope out
+        self.parent
+            .globals
+            .scopes
+            .player_centered_cascaded_grid
+            .bind(cmd);
 
         let use_hdri = mode == RenderMode::Shaded(ShadingMode::LookDev);
 

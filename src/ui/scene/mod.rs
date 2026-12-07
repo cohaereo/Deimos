@@ -593,6 +593,10 @@ impl Scene {
                 ext.unk_sequencer_values[0] = Vec4::splat(self.time_of_day / 3600.0);
                 s_evaluate_global_channel_expressions(&self.world, ext);
                 self.scene_renderer.global_channels = ext.globals;
+
+                if !self.render_mode.has_sun() {
+                    ext.set_global_channel_by_name("sun_intensity", Vec4::ZERO);
+                }
             }
 
             ext.unk5e = self.scene_renderer.unk5e_channels;
@@ -2030,6 +2034,10 @@ impl SceneRenderMode {
             });
 
         changed
+    }
+
+    pub const fn has_sun(&self) -> bool {
+        matches!(self, Self::Lookdev | Self::Shaded)
     }
 }
 
