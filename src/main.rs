@@ -3,7 +3,7 @@ use std::{fs::File, io::Write, rc::Rc, sync::Mutex};
 use anyhow::Context;
 use app::App;
 use clap::Parser;
-use cli::AppArgs;
+use cli::{AppArgs, DEIMOS_VERSION};
 use itertools::Itertools;
 use tracing_subscriber::{
     Layer,
@@ -96,7 +96,7 @@ fn main() -> anyhow::Result<()> {
         .expect("Failed to initialize video subsystem");
 
     let mut window = {
-        let mut builder = video_subsystem.window("Deimos", 1920, 1080);
+        let mut builder = video_subsystem.window(&format!("Deimos v{DEIMOS_VERSION}"), 1920, 1080);
 
         let mut builder_ref = builder
             .position_centered()
@@ -155,7 +155,8 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 
-const fn fix_windows_console() {
+#[allow(clippy::missing_const_for_fn)]
+fn fix_windows_console() {
     #[cfg(target_os = "windows")]
     {
         pub type Handle = *mut std::ffi::c_void;
