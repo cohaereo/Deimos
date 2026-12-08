@@ -182,7 +182,7 @@ impl Camera {
         }
 
         let half_extent = ((max_x - min_x).max(max_y - min_y) * 0.5).max(0.01);
-        let texel_size = half_extent * 2.0 / CascadeCalculator::SHADOW_MAP_RESOLUTION as f32;
+        let texel_size = half_extent * 2.0 / CascadeCalculator::SHADOW_MAP_RESOLUTION.0 as f32;
         let center_x = ((min_x + max_x) * 0.5 / texel_size).round() * texel_size;
         let center_y = ((min_y + max_y) * 0.5 / texel_size).round() * texel_size;
         let padded_half_extent = half_extent + texel_size;

@@ -88,7 +88,6 @@ pub fn s_extract_frame_packet(
     scene: &mut SceneRenderer,
     visibility: &ViewVisibility,
     features: FeatureRendererSubscription,
-    sun_shadows: bool,
 ) {
     let SceneRenderer {
         frame_packet,
@@ -97,6 +96,7 @@ pub fn s_extract_frame_packet(
         parent: renderer,
         ..
     } = scene;
+    let draw_sun_shadows = main_view.cascades_enabled();
 
     if let Some((_, atmos)) = world.query::<&AtmosphereData>().iter().next() {
         frame_packet.atmosphere = atmos.clone();
@@ -105,8 +105,10 @@ pub fn s_extract_frame_packet(
     }
 
     frame_packet.insert_view(0);
-    if sun_shadows {
-        for (i, shadow_view) in main_view.shadow_views.iter_mut().enumerate() {
+    let cascades = main_view.cascade_views.as_mut();
+
+    if draw_sun_shadows {
+        for (i, shadow_view) in cascades.iter_mut().enumerate() {
             shadow_view.id = 1 + i;
             frame_packet.insert_view(shadow_view.id);
         }
@@ -138,8 +140,8 @@ pub fn s_extract_frame_packet(
                 .collect::<Vec<_>>()
         };
 
-        let mut next_light_shadow_view_id = (1 + main_view.shadow_views.len())
-            .max(shadow_views.iter().map(|v| v.id + 1).max().unwrap_or(0));
+        let mut next_light_shadow_view_id =
+            (1 + cascades.len()).max(shadow_views.iter().map(|v| v.id + 1).max().unwrap_or(0));
         for (object, shadow_camera) in pending {
             let depth = match DepthBuffer::new_shadowmap(
                 &renderer.gpu,
@@ -199,8 +201,8 @@ pub fn s_extract_frame_packet(
         let main_visible = visibility.is_visible(&bounds);
         if !main_visible {
             let mut shadow_hit = false;
-            if sun_shadows {
-                for v in main_view.shadow_views.iter() {
+            if draw_sun_shadows {
+                for v in cascades.iter() {
                     if v.frustum.aabb_intersecting(&bounds) {
                         shadow_hit = true;
                         break;
@@ -226,8 +228,8 @@ pub fn s_extract_frame_packet(
             frame_packet.push_view_node::<()>(0, frame_node, None);
         }
 
-        if sun_shadows {
-            for v in main_view.shadow_views.iter() {
+        if draw_sun_shadows {
+            for v in cascades.iter() {
                 if v.frustum.aabb_intersecting(&bounds) {
                     frame_packet.push_view_node::<()>(v.id, frame_node, None);
                 }
@@ -261,7 +263,7 @@ pub fn s_extract_frame_packet(
         }
 
         let main_visible = visible.is_none_or(|v| v.0);
-        if !main_visible && !sun_shadows && pending_shadow_views.is_empty() {
+        if !main_visible && !draw_sun_shadows && pending_shadow_views.is_empty() {
             continue;
         }
 
@@ -272,8 +274,8 @@ pub fn s_extract_frame_packet(
         });
 
         let mut sun_hit = false;
-        if sun_shadows {
-            for v in main_view.shadow_views.iter() {
+        if draw_sun_shadows {
+            for v in cascades.iter() {
                 if v.frustum.aabb_intersecting(&world_bounds) {
                     sun_hit = true;
                     break;
@@ -342,8 +344,8 @@ pub fn s_extract_frame_packet(
             frame_packet.push_view_node::<()>(0, frame_node, None);
         }
 
-        if sun_shadows {
-            for v in main_view.shadow_views.iter() {
+        if draw_sun_shadows {
+            for v in cascades.iter() {
                 if v.frustum.aabb_intersecting(&world_bounds) {
                     frame_packet.push_view_node::<()>(v.id, frame_node, None);
                 }

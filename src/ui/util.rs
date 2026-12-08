@@ -193,10 +193,10 @@ impl<'a> DButton<'a> {
         self
     }
 
-    pub fn stroke(mut self, width: f32, color: Color32) -> Self {
-        self.stroke = Stroke::new(width, color);
-        self
-    }
+    // pub fn stroke(mut self, width: f32, color: Color32) -> Self {
+    //     self.stroke = Stroke::new(width, color);
+    //     self
+    // }
 
     // pub const fn fill(mut self, color: Color32) -> Self {
     //     self.fill_color = color;

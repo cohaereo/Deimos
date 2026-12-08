@@ -138,13 +138,7 @@ impl SceneRenderer {
         Ok(r)
     }
 
-    pub fn render(
-        &mut self,
-        cmd: &mut CommandList,
-        visibility: &ViewVisibility,
-        mode: RenderMode,
-        draw_sun_shadows: bool,
-    ) {
+    pub fn render(&mut self, cmd: &mut CommandList, visibility: &ViewVisibility, mode: RenderMode) {
         self.parent.externs.reset_global_channel_frequencies();
         self.parent.externs.bump_generation();
         let gpu = cmd.gpu().clone();
@@ -208,10 +202,11 @@ impl SceneRenderer {
             }
         }
 
-        if draw_sun_shadows && mode.needs_sun_shadows() {
-            self.render_shadow_views(&gpu, cmd);
+        let render_sun_shadows = self.settings.draw_sun_shadows && mode.needs_sun_shadows();
+        if render_sun_shadows {
+            self.render_sun_shadow_views(&gpu, cmd);
         } else {
-            for view in &mut self.main_view.shadow_views {
+            for view in &mut self.main_view.cascade_views {
                 view.depth.transition(cmd, IMAGE_STATE_TRANSFER_DST);
                 view.depth.clear(cmd, 1.0, 0);
             }
@@ -224,6 +219,10 @@ impl SceneRenderer {
                 self.render_main_view_overdraw(&gpu, cmd, visibility);
             }
             _ => self.render_main_view(&gpu, cmd, visibility, mode),
+        }
+
+        if let Err(e) = self.main_view.set_cascades_enabled(render_sun_shadows) {
+            error!("Failed to toggle sun shadow cascades: {e}");
         }
     }
 
@@ -399,28 +398,26 @@ impl SceneRenderer {
             .light
             .transition(cmd, IMAGE_STATE_COLOR_ATTACHMENT);
 
-        for cascade in &mut self.main_view.shadow_views {
-            cascade.depth.transition(cmd, IMAGE_STATE_SHADER_READ);
-        }
-
         if mode.needs_sun_shadows() {
-            let shadow_cascades = self
-                .main_view
-                .shadow_views
+            let cascades = &mut self.main_view.cascade_views;
+            for cascade in cascades.iter_mut() {
+                cascade.depth.transition(cmd, IMAGE_STATE_SHADER_READ);
+            }
+
+            let shadow_cascades = cascades
                 .iter()
                 .map(|cascade| (cascade.world_to_projective(), cascade.depth.depth_view()))
                 .collect::<Vec<_>>();
-            let shadow_view = &self.main_view.shadow_views;
             let cascade_splits = [
-                shadow_view[0].depth_range.end,
-                shadow_view[1].depth_range.end,
-                shadow_view[2].depth_range.end,
-                shadow_view[3].depth_range.end,
+                cascades[0].depth_range.end,
+                cascades[1].depth_range.end,
+                cascades[2].depth_range.end,
+                cascades[3].depth_range.end,
             ];
             let cascade_texel_bias = std::array::from_fn(|i| {
-                let projection = shadow_view[i].camera_to_projective;
+                let projection = cascades[i].camera_to_projective;
                 let texel_world =
-                    2.0 / (projection.x_axis.x * CascadeCalculator::SHADOW_MAP_RESOLUTION as f32);
+                    2.0 / (projection.x_axis.x * CascadeCalculator::SHADOW_MAP_RESOLUTION.0 as f32);
                 let depth_range = -1.0 / projection.z_axis.z;
                 texel_world / depth_range
             });
@@ -449,6 +446,8 @@ impl SceneRenderer {
             self.main_view
                 .shadow_mask
                 .transition(cmd, IMAGE_STATE_SHADER_READ);
+        } else {
+            self.main_view.shadow_mask.clear(cmd, [1.0; 4]);
         }
 
         self.parent
@@ -955,17 +954,17 @@ impl SceneRenderer {
             .transition(cmd, IMAGE_STATE_SHADER_READ);
     }
 
-    fn render_shadow_views(&mut self, gpu: &Arc<Gpu>, cmd: &mut CommandList) {
+    fn render_sun_shadow_views(&mut self, gpu: &Arc<Gpu>, cmd: &mut CommandList) {
         cmd.set_depth_mode(DepthMode::Forward);
         let _scope = gpu.profiler_scope(cmd, "render_shadow_views");
 
-        let num_shadow_views = self.main_view.shadow_views.len();
+        let num_shadow_views = self.main_view.cascade_views.len();
         for shadow_view_index in 0..num_shadow_views {
             let _scope = gpu.profiler_scope(cmd, "render_shadow_view");
             self.parent.externs.bump_generation();
 
             let (visibility, view_id) = {
-                let shadow_view = &self.main_view.shadow_views[shadow_view_index];
+                let shadow_view = &self.main_view.cascade_views[shadow_view_index];
 
                 let ext = self.parent.externs.get_mut();
                 ext.view.world_to_camera = shadow_view.world_to_camera;
@@ -1000,7 +999,7 @@ impl SceneRenderer {
                 populate_submit_nodes(self, &visibility, view_id);
             }
 
-            let shadow_view = &mut self.main_view.shadow_views[shadow_view_index];
+            let shadow_view = &mut self.main_view.cascade_views[shadow_view_index];
             let view = &self.frame_packet.views[shadow_view.id];
             {
                 let _scope = gpu.profiler_scope(cmd, "prepare_per_view");
@@ -1038,7 +1037,7 @@ impl SceneRenderer {
                 cmd.end_rendering();
             }
 
-            self.main_view.shadow_views[shadow_view_index]
+            self.main_view.cascade_views[shadow_view_index]
                 .depth
                 .transition(cmd, IMAGE_STATE_SHADER_READ);
         }

@@ -5,7 +5,8 @@ pub struct CascadeCalculator;
 impl CascadeCalculator {
     pub const MAX_CASCADES: usize = 4;
     pub const MAX_FAR_PLANE: f32 = 1000.0;
-    pub const SHADOW_MAP_RESOLUTION: u32 = 4096;
+    pub const SHADOW_MAP_RESOLUTION: (u32, u32) = (4096, 4096);
+    pub const SHADOW_MAP_RESOLUTION_DUMMY: (u32, u32) = (4, 4);
 
     pub fn get_depth_range(cascade_index: usize, far_plane: f32) -> Option<(f32, f32)> {
         let max_far_plane = tweak!(1000.0);

@@ -57,7 +57,6 @@ pub struct Scene {
     pub controller: CameraController,
     subscribed_features: FeatureRendererSubscription,
     pub render_mode: SceneRenderMode,
-    draw_sun_shadows: bool,
 
     // World
     pub world: World,
@@ -105,7 +104,6 @@ impl Scene {
             controller: CameraController::new_first_person(),
             subscribed_features: FeatureRendererSubscription::all(),
             render_mode: SceneRenderMode::Lookdev,
-            draw_sun_shadows: false,
 
             world: World::new(),
             raininess: 0.0,
@@ -779,7 +777,7 @@ impl Scene {
                 });
 
         for i in 0..CascadeCalculator::MAX_CASCADES {
-            let view = &mut self.scene_renderer.main_view.shadow_views[i];
+            let view = &mut self.scene_renderer.main_view.cascade_views[i];
             let (near, far) = CascadeCalculator::get_depth_range(i, sdsm_far_plane)
                 .expect("invalid cascade index for cascade calculation");
 
@@ -825,16 +823,11 @@ impl Scene {
                 &mut self.scene_renderer,
                 &vis,
                 self.subscribed_features,
-                self.draw_sun_shadows,
             );
         }
 
-        self.scene_renderer.render(
-            &mut cmd,
-            &vis,
-            self.render_mode.into(),
-            self.draw_sun_shadows,
-        );
+        self.scene_renderer
+            .render(&mut cmd, &vis, self.render_mode.into());
     }
 
     fn draw_gizmos(&self, ui: &Ui, viewport_rect: Rect) {
@@ -1234,11 +1227,14 @@ impl Scene {
             );
         LOD_ENABLED.store(lod_enabled, Ordering::Relaxed);
 
-        ui.checkbox(&mut self.draw_sun_shadows, "Sun Shadows")
-            .setting_description_tooltip(
-                "Enables shadows for the sun light.",
-                PerformanceImpact::High,
-            );
+        ui.checkbox(
+            &mut self.scene_renderer.settings.draw_sun_shadows,
+            "Sun Shadows",
+        )
+        .setting_description_tooltip(
+            "Enables shadows for the sun light.",
+            PerformanceImpact::High,
+        );
 
         ui.checkbox(
             &mut self.scene_renderer.settings.draw_volumetrics,

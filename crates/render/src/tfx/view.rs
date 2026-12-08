@@ -20,6 +20,8 @@ use crate::{
 };
 
 pub struct ShadedView {
+    gpu: Arc<Gpu>,
+
     pub culling_frustum: Frustum,
     pub world_to_camera: Mat4,
     pub camera_to_projective: Mat4,
@@ -30,7 +32,9 @@ pub struct ShadedView {
 
     pub postprocess: RenderTarget,
     pub output: RenderTarget,
-    pub shadow_views: [ShadowCascade; CascadeCalculator::MAX_CASCADES],
+
+    cascades_enabled: bool,
+    pub cascade_views: [ShadowCascade; CascadeCalculator::MAX_CASCADES],
     pub shadow_mask: RenderTarget,
 
     resolution: (u32, u32),
@@ -42,6 +46,7 @@ impl ShadedView {
 
     pub fn new(gpu: &Arc<Gpu>, resolution: (u32, u32)) -> anyhow::Result<Self> {
         Ok(Self {
+            gpu: gpu.clone(),
             culling_frustum: Frustum::default(),
             world_to_camera: Mat4::default(),
             camera_to_projective: Mat4::default(),
@@ -68,11 +73,12 @@ impl ShadedView {
                 vk::Format::B10G11R11_UFLOAT_PACK32,
                 resolution,
             )?,
-            shadow_views: [
-                ShadowCascade::new(gpu)?,
-                ShadowCascade::new(gpu)?,
-                ShadowCascade::new(gpu)?,
-                ShadowCascade::new(gpu)?,
+            cascades_enabled: false,
+            cascade_views: [
+                ShadowCascade::new(gpu, CascadeCalculator::SHADOW_MAP_RESOLUTION_DUMMY)?,
+                ShadowCascade::new(gpu, CascadeCalculator::SHADOW_MAP_RESOLUTION_DUMMY)?,
+                ShadowCascade::new(gpu, CascadeCalculator::SHADOW_MAP_RESOLUTION_DUMMY)?,
+                ShadowCascade::new(gpu, CascadeCalculator::SHADOW_MAP_RESOLUTION_DUMMY)?,
             ],
             shadow_mask: RenderTarget::new(
                 gpu,
@@ -98,6 +104,30 @@ impl ShadedView {
         let resolution_scale = self.resolution_scale;
         *self = Self::new(gpu, new_resolution)?;
         self.resolution_scale = resolution_scale;
+        Ok(())
+    }
+
+    pub const fn cascades_enabled(&self) -> bool {
+        self.cascades_enabled
+    }
+
+    pub fn set_cascades_enabled(&mut self, enabled: bool) -> anyhow::Result<()> {
+        if self.cascades_enabled != enabled {
+            self.cascades_enabled = enabled;
+            let res = if enabled {
+                CascadeCalculator::SHADOW_MAP_RESOLUTION
+            } else {
+                CascadeCalculator::SHADOW_MAP_RESOLUTION_DUMMY
+            };
+
+            self.cascade_views = [
+                ShadowCascade::new(&self.gpu, res)?,
+                ShadowCascade::new(&self.gpu, res)?,
+                ShadowCascade::new(&self.gpu, res)?,
+                ShadowCascade::new(&self.gpu, res)?,
+            ];
+        }
+
         Ok(())
     }
 
@@ -127,17 +157,10 @@ pub struct ShadowCascade {
 }
 
 impl ShadowCascade {
-    pub fn new(gpu: &Arc<Gpu>) -> anyhow::Result<Self> {
+    pub fn new(gpu: &Arc<Gpu>, resolution: (u32, u32)) -> anyhow::Result<Self> {
         Ok(Self {
             id: 0,
-            depth: DepthBuffer::new_shadowmap(
-                gpu,
-                (
-                    CascadeCalculator::SHADOW_MAP_RESOLUTION,
-                    CascadeCalculator::SHADOW_MAP_RESOLUTION,
-                ),
-                false,
-            )?,
+            depth: DepthBuffer::new_shadowmap(gpu, resolution, false)?,
             camera_to_projective: glam::Mat4::IDENTITY,
             world_to_camera: glam::Mat4::IDENTITY,
             depth_range: 0f32..0f32,
@@ -155,6 +178,7 @@ pub struct ViewSettings {
     pub exposure_illum_relative: f32,
     pub draw_hdri_background: bool,
     pub draw_volumetrics: bool,
+    pub draw_sun_shadows: bool,
 }
 
 impl Default for ViewSettings {
@@ -164,6 +188,7 @@ impl Default for ViewSettings {
             exposure_illum_relative: 1.0,
             draw_hdri_background: true,
             draw_volumetrics: true,
+            draw_sun_shadows: false,
         }
     }
 }
