@@ -13,6 +13,8 @@ pub trait UiExt {
 
     fn capacity_bar(&mut self, capacity: usize, used: usize) -> Response;
 
+    fn dot(&mut self, radius: f32, color: Color32) -> Response;
+
     fn image_link<'a>(
         &mut self,
         image_source: impl Into<ImageSource<'a>>,
@@ -70,6 +72,15 @@ impl UiExt for Ui {
             0.0,
             color,
         );
+
+        response
+    }
+
+    fn dot(&mut self, radius: f32, color: Color32) -> Response {
+        let size = radius * 2.0;
+        let (rect, response) = self.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
+
+        self.painter().circle_filled(rect.center(), radius, color);
 
         response
     }

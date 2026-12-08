@@ -273,33 +273,6 @@ impl Scene {
                     egui::Color32::GREEN,
                 );
 
-                let memory_stats = self.renderer.gpu.memory_stats();
-                let mut vram_text = format_bytes(memory_stats.total_bytes_used as usize);
-                let mut vram_color = Color32::GREEN;
-                if !memory_stats.errors.is_empty() || memory_stats.high_water {
-                    vram_text = format!("{} {}", GoogleMaterialSymbols::Error, vram_text);
-                    vram_color = Color32::RED;
-                } else if !memory_stats.warnings.is_empty() {
-                    vram_text = format!("{} {}", GoogleMaterialSymbols::Warning, vram_text);
-                    vram_color = Color32::YELLOW;
-                }
-
-                let vram_rect = ui.painter_at(panel_rect).text(
-                    panel_rect.right_top() + Vec2::new(-8.0, 23.0) + Vec2::splat(1.0),
-                    egui::Align2::RIGHT_TOP,
-                    &vram_text,
-                    egui::FontId::monospace(16.0),
-                    egui::Color32::BLACK,
-                );
-
-                ui.painter_at(panel_rect).text(
-                    panel_rect.right_top() + Vec2::new(-8.0, 23.0),
-                    egui::Align2::RIGHT_TOP,
-                    vram_text,
-                    egui::FontId::monospace(16.0),
-                    vram_color,
-                );
-
                 ui.scope_builder(
                     egui::UiBuilder::new().max_rect(panel_rect.shrink2(vec2(12.0, 4.0))),
                     |ui| {
@@ -350,76 +323,6 @@ impl Scene {
                         });
                     },
                 );
-
-                ui.style_mut().spacing.tooltip_width = 4096.0;
-                // Renderer::instance().profiler.set_enabled(false);
-                ui.interact(
-                    vram_rect,
-                    "vram_report_profiler_tooltip".into(),
-                    Sense::hover(),
-                )
-                .on_hover_ui(|ui| {
-                    ui.style_mut().spacing.item_spacing = vec2(0.0, 0.0);
-                    // ui.monospace(format!("{} allocations", memory_stats.num_allocations));
-                    ui.monospace(format!(
-                        "Bytes Allocated: {}",
-                        format_bytes(memory_stats.total_bytes_used as usize)
-                    ));
-                    // ui.monospace(format!(
-                    //     "Descriptor Heap: {}/{} ({:.0}%)",
-                    //     memory_stats.descriptor_heap_used,
-                    //     memory_stats.descriptor_heap_capacity,
-                    //     memory_stats.descriptor_heap_used as f32
-                    //         / memory_stats.descriptor_heap_capacity as f32
-                    //         * 100.0
-                    // ));
-                    ui.separator();
-                    ui.monospace(format!(
-                        "Upload Ring:  {}/{} ({})",
-                        format_bytes(memory_stats.upload_ring_used),
-                        format_bytes(memory_stats.upload_ring_capacity),
-                        memory_stats.num_upload_ring_allocations
-                    ));
-                    ui.capacity_bar(
-                        memory_stats.upload_ring_capacity,
-                        memory_stats.upload_ring_used,
-                    );
-                    ui.monospace(format!(
-                        "Descriptor Ring:  {}/{} ({})",
-                        format_bytes(memory_stats.descriptor_ring_used),
-                        format_bytes(memory_stats.descriptor_ring_capacity),
-                        memory_stats.num_descriptor_ring_allocations
-                    ));
-                    ui.capacity_bar(
-                        memory_stats.descriptor_ring_capacity,
-                        memory_stats.descriptor_ring_used,
-                    );
-
-                    ui.separator();
-
-                    for alloc in memory_stats.allocations {
-                        ui.monospace(format!(
-                            "{:<18} {:>6}  {}",
-                            alloc.category.name(),
-                            alloc.count,
-                            format_bytes(alloc.bytes as usize)
-                        ));
-                    }
-
-                    if !memory_stats.errors.is_empty() {
-                        ui.separator();
-                        ui.colored_label(Color32::RED, "Errors:");
-                        for error in memory_stats.errors.iter() {
-                            ui.monospace(format!(" - {error:?}"));
-                        }
-                    } else if !memory_stats.warnings.is_empty() {
-                        ui.separator();
-                        ui.colored_label(Color32::YELLOW, "Warnings:");
-                        for warning in memory_stats.warnings.iter() {
-                            ui.monospace(format!(" - {warning:?}"));
-                        }
-                    }
-                });
 
                 self.update_sun_angles();
 

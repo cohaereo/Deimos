@@ -2,7 +2,10 @@ use std::{collections::BTreeMap, mem::discriminant, rc::Rc, sync::Arc, thread::J
 
 use ash::vk;
 use deimos_render::gpu::Gpu;
-use egui::{Align2, Color32, FontFamily, FontId, LayerId, Margin, Vec2, pos2, vec2};
+use egui::{
+    Align2, Color32, CornerRadius, FontFamily, FontId, LayerId, Margin, RichText, TextStyle, Vec2,
+    pos2, vec2,
+};
 use google_material_symbols::GoogleMaterialSymbols;
 
 use crate::{
@@ -11,7 +14,7 @@ use crate::{
     ui::{
         colors::MARATHON_GREEN,
         tabs::{Tab, TabViewer},
-        util::UiExt,
+        util::{UiExt, format_bytes},
     },
     updater::{AvailableUpdate, check_stable_release, execute_update},
 };
@@ -231,7 +234,7 @@ impl Gui {
             ui.layer_painter(egui::LayerId::background()).rect_filled(
                 ui.content_rect(),
                 0,
-                ui.style().visuals.window_fill,
+                Color32::from_gray(16),
             );
 
             let old_spacing = ui.style_mut().spacing.item_spacing;
@@ -344,14 +347,19 @@ impl Gui {
                         self.active_tab = index;
                     }
                 }
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(6.0);
+                    self.vram_indicator_ui(ui);
+                });
             });
 
             let tab_end_height = ui.cursor().min.y;
 
             ui.layer_painter(egui::LayerId::background()).rect_filled(
-                ui.content_rect().with_max_y(tab_end_height),
+                ui.content_rect().with_min_y(tab_end_height),
                 0,
-                Color32::from_gray(16),
+                ui.style().visuals.window_fill,
             );
 
             let mut tab_viewer = TabViewer {
@@ -513,6 +521,163 @@ impl Gui {
         self.egui_sdl3
             .end_frame(&mut self.sdl.video().unwrap(), output)
             .unwrap()
+    }
+
+    fn vram_indicator_ui(&self, ui: &mut egui::Ui) {
+        let memory_stats = self.renderer.gpu.memory_stats();
+        let mut vram_text = format_bytes(memory_stats.device_local_used as usize);
+        let mut vram_color = Color32::GREEN;
+        if !memory_stats.errors.is_empty() {
+            vram_text = format!("{} {}", GoogleMaterialSymbols::Error, vram_text);
+            vram_color = Color32::RED;
+        } else if !memory_stats.warnings.is_empty() || memory_stats.high_water {
+            vram_text = format!("{} {}", GoogleMaterialSymbols::Warning, vram_text);
+            vram_color = Color32::YELLOW;
+        }
+
+        ui.style_mut().spacing.tooltip_width = 4096.0;
+        ui.label(
+            RichText::new(vram_text)
+                .font(FontId::monospace(16.0))
+                .color(vram_color),
+        )
+        .on_hover_ui(|ui| {
+            ui.style_mut().spacing.item_spacing = vec2(0.0, 0.0);
+            {
+                if memory_stats.device_local_available < 2 * 1024 * 1024 * 1024 {
+                    ui.monospace(RichText::new("Free VRAM Low!").color(Color32::YELLOW));
+                }
+
+                let app_used_ratio = memory_stats.device_local_used as f64
+                    / memory_stats.device_local_capacity as f64;
+                let system_used =
+                    memory_stats.device_local_capacity - memory_stats.device_local_available;
+                let system_used_ratio =
+                    system_used as f64 / memory_stats.device_local_capacity as f64;
+
+                let (rect, _response) = ui.allocate_exact_size(
+                    vec2(ui.available_size_before_wrap().x, 16.0),
+                    egui::Sense::hover(),
+                );
+
+                let color_available = Color32::from_gray(0x33);
+                let color_deimos = MARATHON_GREEN;
+                let color_system = Color32::from_rgb(11, 119, 210);
+
+                ui.painter().rect_filled(rect, 4, color_available); // Available
+                ui.painter().rect_filled(
+                    {
+                        let mut r = rect;
+                        r.set_width(rect.width() * (system_used_ratio + app_used_ratio) as f32);
+                        r
+                    },
+                    4,
+                    color_deimos,
+                ); // Used by this app
+                ui.painter().rect_filled(
+                    {
+                        let mut r = rect;
+                        r.set_width(rect.width() * system_used_ratio as f32);
+                        r
+                    },
+                    CornerRadius {
+                        nw: 4,
+                        sw: 4,
+                        ne: 0,
+                        se: 0,
+                    },
+                    color_system,
+                ); // Used by system
+
+                ui.vertical(|ui| {
+                    ui.style_mut()
+                        .text_styles
+                        .insert(TextStyle::Body, FontId::proportional(12.0));
+                    ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.dot(6.0, color_system);
+                        ui.weak(format!(
+                            "Other Apps - {}",
+                            format_bytes(system_used as usize)
+                        ));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.dot(6.0, color_deimos);
+                        ui.weak(format!(
+                            "Deimos - {}",
+                            format_bytes(memory_stats.device_local_used as usize)
+                        ));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.dot(6.0, color_available);
+                        ui.weak(format!(
+                            "Available - {}",
+                            format_bytes(memory_stats.device_local_available as usize)
+                        ));
+                    });
+                });
+            }
+
+            ui.separator();
+            ui.monospace(format!(
+                "Upload Heap:  {}/{} ({})",
+                format_bytes(memory_stats.upload_ring_used),
+                format_bytes(memory_stats.upload_ring_capacity),
+                memory_stats.num_upload_ring_allocations
+            ));
+            ui.capacity_bar(
+                memory_stats.upload_ring_capacity,
+                memory_stats.upload_ring_used,
+            );
+            ui.monospace(format!(
+                "Descriptor Heap:  {}/{} ({})",
+                format_bytes(memory_stats.descriptor_ring_used),
+                format_bytes(memory_stats.descriptor_ring_capacity),
+                memory_stats.num_descriptor_ring_allocations
+            ));
+            ui.capacity_bar(
+                memory_stats.descriptor_ring_capacity,
+                memory_stats.descriptor_ring_used,
+            );
+
+            ui.separator();
+
+            ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+            ui.style_mut()
+                .text_styles
+                .insert(TextStyle::Body, FontId::monospace(12.0));
+
+            for alloc in memory_stats.allocations {
+                ui.weak(format!(
+                    "{:<18} {:>6}  {}",
+                    alloc.category.name(),
+                    alloc.count,
+                    format_bytes(alloc.bytes as usize)
+                ));
+            }
+
+            if !memory_stats.errors.is_empty() {
+                ui.separator();
+                ui.colored_label(Color32::RED, "Errors:");
+                for error in memory_stats.errors.iter() {
+                    ui.monospace(format!(" - {error:?}"));
+                }
+            } else if !memory_stats.warnings.is_empty() {
+                ui.separator();
+                ui.colored_label(Color32::YELLOW, "Warnings:");
+                for warning in memory_stats.warnings.iter() {
+                    ui.monospace(format!(" - {warning:?}"));
+                }
+            }
+        });
+
+        ui.add_space(6.0);
+        ui.weak(
+            RichText::new("VRAM:")
+                .font(FontId::monospace(16.0))
+                .color(Color32::DARK_GRAY),
+        );
     }
 
     pub fn render(&mut self, _gpu: &Arc<Gpu>, cmd: &vk::CommandBuffer, output: egui::FullOutput) {

@@ -284,13 +284,26 @@ impl Gpu {
                 .get_physical_device_memory_properties2(self.physical_device, &mut properties);
         }
 
-        let total_bytes_used = heap_budget.heap_usage.iter().sum();
+        // let total_bytes_used = heap_budget.heap_usage.iter().sum();
+        // let total_bytes_budget: u64 = heap_budget.heap_budget.iter().sum();
+        let mut device_local_used = 0u64;
+        let mut device_local_available = 0u64;
+        let mut device_local_capacity = 0u64;
+        for (i, heap) in properties.memory_properties.memory_heaps.iter().enumerate() {
+            if !heap.flags.contains(vk::MemoryHeapFlags::DEVICE_LOCAL) {
+                continue;
+            }
+
+            device_local_used += heap_budget.heap_usage[i];
+            device_local_available += heap_budget.heap_budget[i];
+            device_local_capacity += heap.size;
+        }
 
         let mut r = MemoryStats {
-            total_bytes_used,
+            device_local_used,
+            device_local_available,
+            device_local_capacity,
             allocations: std::array::from_fn(|i| self.alloc.stats.category(AllocCategory::ALL[i])),
-            // descriptor_heap_used: resource_heap.used(),
-            // descriptor_heap_capacity: resource_heap.capacity(),
             num_descriptor_ring_allocations: self.previous_frame().descriptors.num_allocations(),
             descriptor_ring_used: self.previous_frame().descriptors.used(),
             descriptor_ring_capacity: self.previous_frame().descriptors.capacity(),
@@ -302,21 +315,14 @@ impl Gpu {
             high_water: false,
         };
 
-        // let descriptor_heap_used_ratio =
-        //     r.descriptor_heap_used as f64 / r.descriptor_heap_capacity as f64;
+        let gb = 1024 * 1024 * 1024;
+        if device_local_available < 2 * gb {
+            r.high_water = true;
+        }
+
         let descriptor_ring_used_ratio =
             r.descriptor_ring_used as f64 / r.descriptor_ring_capacity as f64;
         let upload_ring_used_ratio = r.upload_ring_used as f64 / r.upload_ring_capacity as f64;
-
-        // if descriptor_heap_used_ratio >= 1.0 {
-        //     r.errors |= MemoryReportCategories::DESCRIPTOR_HEAP;
-        // } else if descriptor_heap_used_ratio >= 0.8 {
-        //     r.warnings |= MemoryReportCategories::DESCRIPTOR_HEAP;
-        // }
-
-        // if descriptor_heap_used_ratio >= 0.9 {
-        //     r.high_water = true;
-        // }
 
         if descriptor_ring_used_ratio >= 1.0 {
             r.errors |= MemoryReportCategories::DESCRIPTOR_RING;
@@ -343,7 +349,10 @@ impl Gpu {
 }
 
 pub struct MemoryStats {
-    pub total_bytes_used: u64,
+    pub device_local_used: u64,
+    pub device_local_available: u64,
+    pub device_local_capacity: u64,
+
     pub allocations: [AllocCategoryStats; AllocCategory::COUNT],
 
     // pub descriptor_heap_used: usize,
