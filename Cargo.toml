@@ -94,7 +94,7 @@ hecs.workspace = true
 image = { version = "0.25", default-features = false, features = [
     "png",
 ] } # Required for PNG support in egui
-native-dialog = "0.7.0"
+native-dialog = "0.9"
 
 # Update system
 ehttp = { version = "0.7.1", features = ["json"] }

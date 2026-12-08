@@ -55,14 +55,13 @@ pub fn hook(panic: &PanicHookInfo<'_>) {
     if !cfg!(debug_assertions) {
         // Finally, show a dialog
         let panic_message_stripped = strip_ansi_codes(&msg);
-        if let Err(e) = native_dialog::MessageDialog::new()
-            .set_type(native_dialog::MessageType::Error)
+        if let Err(e) = native_dialog::DialogBuilder::message()
+            .set_level(native_dialog::MessageLevel::Error)
             .set_title("Deimos crashed!")
-            .set_text(&format!(
+            .set_text(format!(
                 "{}\n\nA full crash log has been written to panic.log. Please attach panic.log and deimos.log when reporting this issue to the developer.",
                 panic_message_stripped
-            ))
-            .show_alert()
+            )).alert().show()
         {
             eprintln!("Failed to show error dialog: {e}");
         }
