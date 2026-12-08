@@ -25,7 +25,7 @@ pub struct FrameContext {
 
 impl FrameContext {
     pub const UPLOAD_HEAP_SIZE: u64 = 64 * 1024 * 1024;
-    pub const DESCRIPTOR_HEAP_SIZE: u64 = 64 * 1024 * 1024;
+    pub const DESCRIPTOR_HEAP_SIZE: u64 = 24 * 1024 * 1024;
 
     pub fn new(
         alloc: &Arc<AllocContext>,
