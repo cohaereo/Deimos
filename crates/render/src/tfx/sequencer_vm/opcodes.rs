@@ -141,20 +141,21 @@ impl Opcode {
             | Self::CompareNotEqual
             | Self::CompareNotZeroTernary => 1,
 
-            Self::PopOutput
-            | Self::PushConstVec4
+            Self::PopOutput | Self::Permute => 2,
+
+            Self::PushConstVec4
             | Self::LerpConstant
-            | Self::Spline8Const
-            | Self::Permute
             | Self::LerpConstantSaturated
             | Self::Spline4Const
             | Self::Spline8ChainConst
-            | Self::Gradient4Const => 2,
+            | Self::Gradient4Const
+            | Self::Spline8Const
+            | Self::Unknown0x49 => 3,
 
             Self::ExtReturn => 1,
 
             // Unknowns
-            Self::Unknown0x49 | Self::Unknown0x4A => 2,
+            Self::Unknown0x4A => 2,
         }
     }
 }

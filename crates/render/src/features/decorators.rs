@@ -4,10 +4,13 @@ use ash::vk;
 use bytemuck::cast_slice;
 use deimos_data::tfx::{
     ShaderStage,
-    features::{decorators::SDecorator, dynamic::RenderStageSubscription},
+    features::{
+        decorators::{SDecorator, SUnk8080716B},
+        dynamic::RenderStageSubscription,
+    },
     geometry::AxisAlignedBBox,
 };
-use glam::{Mat4, Vec4};
+use glam::{Mat4, Vec3, Vec4, Vec4Swizzles};
 use parking_lot::RwLock;
 use tiger_pkg::TagHash;
 
@@ -209,19 +212,41 @@ impl DecoratorRenderer {
             })
             .collect::<Vec<_>>();
 
-        let cluster_bounds = decorator
-            .unk4c
-            .bounds
+        let cluster_ranges = &decorator.unk38;
+        let model_radii = decorator
+            .unk8
             .iter()
-            .map(|bound| bound.bb)
+            .map(|model| {
+                let bounds = &model.bounds;
+                bounds.min.xyz().abs().max(bounds.max.xyz().abs()).length()
+            })
             .collect::<Vec<_>>();
+
+        let group_radii = (0..group_count)
+            .map(|group| {
+                let model_id = if models.len() == 1 { 0 } else { group };
+                model_radii
+                    .get(model_id)
+                    .copied()
+                    .unwrap_or_else(|| model_radii.iter().copied().fold(0.0, f32::max))
+            })
+            .collect::<Vec<_>>();
+
+        let cluster_bounds = cluster_instance_bounds(
+            &instance_raw,
+            instance_stride,
+            &decorator.unk48.unkc,
+            group_bounds,
+            &group_radii,
+            cluster_ranges,
+        );
+
         let cluster_bvh = if cluster_bounds.is_empty() {
             None
         } else {
             Some(Bvh::build(&cluster_bounds))
         };
 
-        let cluster_ranges = &decorator.unk38;
         let mut cluster_segments = Vec::with_capacity(cluster_bounds.len());
         if cluster_ranges.len() == cluster_bounds.len() + 1 && group_bounds.len() >= 2 {
             let mut group = 0usize;
@@ -278,6 +303,62 @@ impl DecoratorRenderer {
             data: decorator,
         })
     }
+}
+
+fn decode_instance(instance: &[u8], quant_info: &SUnk8080716B) -> (Vec3, f32) {
+    let snorm = |i: usize| {
+        let value = i16::from_le_bytes([instance[i * 2], instance[i * 2 + 1]]);
+        (f32::from(value) / 32767.0).max(-1.0)
+    };
+    let decoded = Vec4::new(snorm(0), snorm(1), snorm(2), snorm(3)) * quant_info.instances_scale
+        + quant_info.instances_offset;
+    (decoded.xyz(), decoded.w)
+}
+
+fn cluster_instance_bounds(
+    instance_raw: &[u8],
+    instance_stride: usize,
+    placement: &SUnk8080716B,
+    group_ranges: &[u32],
+    group_radii: &[f32],
+    cluster_ranges: &[u32],
+) -> Vec<AxisAlignedBBox> {
+    let instance_count = instance_raw.len() / instance_stride;
+    let max_radius = group_radii.iter().copied().fold(0.0, f32::max);
+
+    // Per-instance (center, extent)
+    let mut instances = Vec::with_capacity(instance_count);
+    let mut group = 0usize;
+    for (i, instance) in instance_raw.chunks_exact(instance_stride).enumerate() {
+        while group + 1 < group_ranges.len() && group_ranges[group + 1] as usize <= i {
+            group += 1;
+        }
+        let radius = group_radii.get(group).copied().unwrap_or(max_radius);
+        let (position, scale) = decode_instance(instance, placement);
+        instances.push((position, radius * scale.abs()));
+    }
+
+    cluster_ranges
+        .windows(2)
+        .map(|range| {
+            let start = (range[0] as usize).min(instances.len());
+            let end = (range[1] as usize).clamp(start, instances.len());
+            let (min, max) = instances[start..end].iter().fold(
+                (Vec3::MAX, Vec3::MIN),
+                |(min, max), &(position, extent)| {
+                    (min.min(position - extent), max.max(position + extent))
+                },
+            );
+            if start == end {
+                AxisAlignedBBox::NONE
+            } else {
+                AxisAlignedBBox {
+                    min: min.extend(1.0),
+                    max: max.extend(1.0),
+                }
+            }
+        })
+        .collect()
 }
 
 impl FeatureRenderer for DecoratorRenderer {
@@ -416,7 +497,7 @@ impl FeatureRenderer for DecoratorRenderer {
         let speedtree_vertex_slot = 0xA; // renderer.globals.scopes.speedtree.vertex_slot() as u32;
 
         {
-            let consts = &self.data.unk48.unk14;
+            let consts = &self.data.unk48.unkc;
             cmd.externs.speedtree_placements = Box::new(externs::SpeedtreePlacements {
                 unk10: Vec4::W,
                 unk20: consts.instances_scale,

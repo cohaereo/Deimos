@@ -172,7 +172,7 @@ fn load_static_mesh(
             .context("Failed to load static model tag")?;
     // TODO(cohae): data.bounds seems to be mostly right, but needs to be double checked
     let entity = world.spawn((Transform::default(), model.bounds));
-    let model_renderer = StaticInstancesRenderer::new(&renderer.gpu, vec![model], upload0);
+    let model_renderer = StaticInstancesRenderer::new(renderer, vec![model], upload0);
 
     let obj = renderer.add_object(RenderObject::new(
         format!("static_model {}", hash),

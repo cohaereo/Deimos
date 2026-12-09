@@ -1,4 +1,4 @@
-use std::{fmt::Debug, io::Seek};
+use std::fmt::Debug;
 
 use glam::Vec4;
 use int_enum::IntEnum;
@@ -106,11 +106,11 @@ pub struct SMaterialTextureAssignment {
 pub struct SDynamicCore {
     pub textures: Vec<SMaterialTextureAssignment>,
     pub unk10: u64,
-    pub bytecode: Vec<u8>,                // 0x18
-    pub bytecode_constants: Vec<Vec4>,    // 0x28
-    pub samplers: Vec<SSamplerReference>, // 0x38
-    pub unk30: Vec<Vec4>,                 // 0x48
-    pub unk40: [u32; 2],                  // 0x58
+    pub bytecode: Vec<u8>,                 // 0x18
+    pub bytecode_constants: Vec<Vec4>,     // 0x28
+    pub samplers: Vec<SBytecodeReference>, // 0x38
+    pub unk30: Vec<Vec4>,                  // 0x48
+    pub unk40: [u32; 2],                   // 0x58
 
     pub constant_buffer_slot: i32, // 0x60
     pub constant_buffer: TagHash,  // 0x64
@@ -120,11 +120,9 @@ pub struct SDynamicCore {
 
 #[derive(Clone)]
 #[tiger_type(id = 0x8080013F)]
-pub struct SSamplerReference {
-    pub sampler: TagHash,
-    pub unk4: u32,
-    pub unk8: u32,
-    pub unkc: u32,
+pub struct SBytecodeReference {
+    /// Hash32=sampler, Hash64=texture
+    pub resource: WideHash,
 }
 
 bitflags::bitflags! {

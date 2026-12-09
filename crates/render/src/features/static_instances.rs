@@ -20,6 +20,7 @@ use deimos_data::tfx::{
     },
     geometry::AxisAlignedBBox,
 };
+use dxil2spirv::HeapBinding;
 use glam::{Mat4, Vec3, Vec4};
 use itertools::Itertools;
 use rayon::iter::{
@@ -42,7 +43,7 @@ use crate::{
         Renderer,
         packet::{RenderPerFrameNode, RenderPerViewNode, SubmitNode, SubmitNodeContainer},
     },
-    tfx::technique::Technique,
+    tfx::{scope::Scope, technique::Technique},
     visibility::{ViewVisibility, bvh::Bvh},
 };
 
@@ -419,11 +420,13 @@ impl StaticModelRenderer {
 }
 
 pub struct StaticInstancesRenderer {
+    gpu: Arc<Gpu>,
     subscribed_stages: RenderStageSubscription,
-    /// (model, transforms buffer SRV)
-    models: Vec<(StaticModelRenderer, BufferResource)>,
+    /// (model, transforms buffer SRV, bindless index of the SRV)
+    models: Vec<(StaticModelRenderer, BufferResource, u32)>,
     visible_models: Vec<u32>,
     _transforms_buffer: ImmutableBuffer,
+    chunk_model: Arc<Scope>,
 }
 
 impl StaticInstancesRenderer {
@@ -470,14 +473,15 @@ impl StaticInstancesRenderer {
                 }
             });
 
-        Ok(Self::new(&renderer.gpu, models, transforms_upload))
+        Ok(Self::new(renderer, models, transforms_upload))
     }
 
     pub fn new(
-        gpu: &Arc<Gpu>,
+        renderer: &Renderer,
         models: Vec<StaticModelRenderer>,
         transforms_upload: ImmutableStaging,
     ) -> Self {
+        let gpu = &renderer.gpu;
         let transforms_data = transforms_upload.into_inner();
         let transforms_buffer = ImmutableBuffer::new(
             gpu,
@@ -488,6 +492,7 @@ impl StaticInstancesRenderer {
         .unwrap();
 
         Self {
+            gpu: gpu.clone(),
             subscribed_stages: models
                 .iter()
                 .fold(RenderStageSubscription::empty(), |acc, m| {
@@ -499,11 +504,29 @@ impl StaticInstancesRenderer {
                     let start = m.instance_buffer_offset as u64;
                     let count = (m.transforms.len() + 1) * size_of::<InstanceTransformBlock>();
                     let transforms_srv = transforms_buffer.srv(start, count as u64);
-                    (m, transforms_srv)
+                    let heap_index = gpu.bindless().allocate_buffer(
+                        gpu,
+                        HeapBinding::UniformTexelBuffer,
+                        &transforms_srv,
+                    );
+                    (m, transforms_srv, heap_index)
                 })
                 .collect(),
             visible_models: Vec::new(),
             _transforms_buffer: transforms_buffer,
+            chunk_model: renderer.globals.scopes.chunk_model.clone(),
+        }
+    }
+}
+
+impl Drop for StaticInstancesRenderer {
+    fn drop(&mut self) {
+        for (_, _, heap_index) in &self.models {
+            self.gpu.bindless().release_buffer(
+                &self.gpu,
+                HeapBinding::UniformTexelBuffer,
+                *heap_index,
+            );
         }
     }
 }
@@ -515,7 +538,7 @@ impl FeatureRenderer for StaticInstancesRenderer {
             .models
             .par_iter_mut()
             .enumerate()
-            .filter_map(|(model_index, (model, _))| {
+            .filter_map(|(model_index, (model, _, _))| {
                 model.visible_instance_scratch.clear();
                 model.visible_instance_ids.iter_mut().for_each(Vec::clear);
 
@@ -560,7 +583,7 @@ impl FeatureRenderer for StaticInstancesRenderer {
         submit_node_blocks: &mut SubmitNodeContainer,
     ) {
         for &model_index in &self.visible_models {
-            let (model, _) = &self.models[model_index as usize];
+            let (model, _, _) = &self.models[model_index as usize];
             renderer
                 .gpu
                 .num_static_instances
@@ -591,7 +614,7 @@ impl FeatureRenderer for StaticInstancesRenderer {
     ) {
         let key = StaticSubmitKey::from_u64(submit_key);
 
-        let (model, transforms_srv) = &self.models[key.model_index as usize];
+        let (model, transforms_srv, transforms_heap_index) = &self.models[key.model_index as usize];
         let instance_ids = &model.visible_instance_ids[key.lod as usize];
         let Some(ids_slice) = cmd
             .gpu()
@@ -604,6 +627,11 @@ impl FeatureRenderer for StaticInstancesRenderer {
         };
         cmd.set_vertex_buffers(2, &[ids_slice.buffer()], &[ids_slice.offset() as u64]);
         cmd.set_shader_resource_buffer(ShaderStage::Vertex, 2, Some(*transforms_srv));
+        self.chunk_model.bind_stage_with_overrides(
+            cmd,
+            ShaderStage::Vertex,
+            &[(14, *transforms_heap_index)],
+        );
         model.render_group(
             cmd,
             key.is_special_mesh,

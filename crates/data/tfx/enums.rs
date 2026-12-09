@@ -9,7 +9,7 @@ use super::features::dynamic::RenderStageSubscription;
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, IntEnum, Hash, Eq)]
 pub enum RenderStage {
-    GenerateGbuffer = 0,
+    GenerateGbuffer,
     RoadDecals,
     Decals,
     InvestmentDecals,
@@ -26,9 +26,10 @@ pub enum RenderStage {
     WaterReflection,
     PostprocessTransparentStencil,
     Impulse,
+    ImpulseGenericMasks,
     Reticle,
     WaterRipples,
-    MaskSunLight,
+    LateStencilModify,
     Volumetrics,
     Cubemaps,
     PostprocessScreen,
@@ -68,9 +69,10 @@ impl Display for RenderStage {
             Self::WaterReflection => "water_reflection",
             Self::PostprocessTransparentStencil => "postprocess_transparent_stencil",
             Self::Impulse => "impulse",
+            Self::ImpulseGenericMasks => "impulse_generic_masks",
             Self::Reticle => "reticle",
             Self::WaterRipples => "water_ripples",
-            Self::MaskSunLight => "mask_sun_light",
+            Self::LateStencilModify => "late_stencil_modify",
             Self::Volumetrics => "volumetrics",
             Self::Cubemaps => "cubemaps",
             Self::PostprocessScreen => "postprocess_screen",
@@ -391,7 +393,6 @@ pub enum ExternIndex {
     DebugShader,
     MinmaxDepth,
     SdsmBiasAndScale,
-    SdsmBiasAndScaleTextures,
     ComputeShadowMapData,
     ComputeLocalLightShadowMapData,
     BilateralUpsample,
@@ -446,8 +447,9 @@ pub enum ExternIndex {
     OcclusionCullingReprojectDepth,
     OcclusionCullingVisibilityTesting,
     VariableRateShading,
+    SpeedtreeDecoratorGroupCull,
 }
 
 impl ExternIndex {
-    pub const COUNT: usize = Self::VariableRateShading as usize + 1;
+    pub const COUNT: usize = Self::SpeedtreeDecoratorGroupCull as usize + 1;
 }

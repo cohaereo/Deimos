@@ -363,6 +363,13 @@ impl Scene {
                         "{} Static Instances",
                         gpu.num_static_instances.load(Ordering::Relaxed)
                     ));
+                    let bindless = gpu.bindless().stats();
+                    let used_resources: u32 =
+                        bindless.resources.iter().map(|(_, used, _)| used).sum();
+                    ui.monospace(format!(
+                        "{used_resources} Bindless Resources, {} Samplers ({} pending free)",
+                        bindless.samplers.0, bindless.pending_free
+                    ));
                     let profiler_results = gpu.frame().profiler.get_results_string();
                     ui.add(egui::Label::new(RichText::new(profiler_results).monospace()).extend());
                 });
@@ -1516,7 +1523,6 @@ impl Scene {
             ui.collapsing("Frame", |ui| {
                 let frame = &mut self.scene_renderer.parent.externs.get_mut().frame;
                 for (label, set) in [
-                    ("unke0", &mut frame.unke0),
                     ("wind_unk160", &mut frame.wind_unk160),
                     ("unk170", &mut frame.unk170),
                     ("wind_unk180", &mut frame.wind_unk180),
@@ -1532,6 +1538,7 @@ impl Scene {
                     ("unk260", &mut frame.unk260),
                     ("unk270", &mut frame.unk270),
                     ("unk280", &mut frame.unk280),
+                    ("unk2c0", &mut frame.unk2c0),
                 ] {
                     ui.label(label);
                     ui.horizontal(|ui| {

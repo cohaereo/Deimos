@@ -9,7 +9,7 @@ use crate::{
     gpu::{
         Gpu,
         command_list::CommandList,
-        pipeline_cache::{PipelineKey, ShaderInfo, TechniqueLayout},
+        pipeline_cache::{PipelineKey, STAGE_SETS, ShaderInfo, TechniqueLayout},
     },
     tfx::technique::Technique,
 };
@@ -71,8 +71,8 @@ impl FullscreenPass {
     }
 
     pub fn bind(&self, cmd: &mut CommandList, pipeline: vk::Pipeline) -> anyhow::Result<()> {
-        let mut offsets = [0u64; 8];
-        for set_index in 0..self.layout.set_layouts.len() {
+        let mut offsets = [0u64; STAGE_SETS];
+        for set_index in 0..STAGE_SETS {
             let size = self.layout.set_sizes[set_index];
             if size == 0 {
                 continue;
@@ -99,12 +99,7 @@ impl FullscreenPass {
         }
 
         cmd.bind_descriptor_buffer();
-        cmd.set_descriptor_buffer_offsets(
-            self.layout.pipeline_layout,
-            0,
-            &self.layout.set_layouts,
-            &offsets,
-        );
+        cmd.set_descriptor_buffer_offsets(self.layout.pipeline_layout, &offsets);
         cmd.bind_pipeline(pipeline);
 
         Ok(())

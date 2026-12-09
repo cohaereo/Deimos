@@ -17,7 +17,7 @@ pub struct STerrain {
     pub bounds: AxisAlignedBBox,
     pub unk30: Vec4,
 
-    #[tiger(offset = 0x50)]
+    #[tiger(offset = 0x48)]
     pub mesh_groups: Vec<STerrainMeshGroup>,
 
     pub vertex0_buffer: TagHash,
@@ -26,10 +26,10 @@ pub struct STerrain {
     pub technique_shadow: TagHash,
     pub technique_depth_only: TagHash,
 
-    #[tiger(offset = 0x78)]
+    #[tiger(offset = 0x70)]
     pub mesh_parts: Vec<STerrainMeshPart>,
 
-    #[tiger(offset = 0x88)]
+    #[tiger(offset = 0x80)]
     pub thumb_vertex0_buffer: TagHash,
     pub thumb_vertex1_buffer: TagHash,
     pub thumb_index_buffer: TagHash,

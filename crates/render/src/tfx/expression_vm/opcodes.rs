@@ -103,28 +103,28 @@ pub enum Opcode {
 
     PopTextureView = 0x59,
     // TODO(cohae): Update these names, they're getting out of sync and it's annoying
-    Unknown0x57,
+    PopTextureViewBindless,
     Unknown0x5b,
+    PopBufferBindless,
 
-    PopSamplerState = 0x5D,
+    PopSamplerStateBindless = 0x5E,
     PopUav,
-    Unknown0x5a,
+    PopUavBindless,
+    PushTextureResource = 0x61,
+    PushSamplerStateResource,
 
-    PushSamplerState = 0x61,
-    PushObjectChannelVector,
+    PushObjectChannelVector = 0x63,
     PushGlobalChannelVector,
     Push0x5eChannelVector,
     // TODO(cohae): Once these are figured out, make sure to update `analyze_expression` and `data_source`
-    Unknown0x5f,
-    // TODO(cohae): These need to be rechecked
-    PushTexDimensions,
-    PushTexTilingParams,
-    PushTexTileLayerCount,
-    Unknown0x63,
-    Unknown0x64,
-    Unknown0x65,
     Unknown0x66,
     Unknown0x67,
+    Unknown0x68,
+    Unknown0x69,
+    Unknown0x6A,
+    Unknown0x6B,
+    Unknown0x6C,
+    Unknown0x6D,
 
     // Extended instruction set (only used internally by the interpreter)
     ExtReturn = 0x80,
@@ -201,22 +201,11 @@ impl Opcode {
             Self::PopOutputIndex8
             | Self::PushTemp
             | Self::PopTemp
-            | Self::PopSamplerState
-            | Self::PushSamplerState
             | Self::PushFromOutput
             | Self::PopOutputMat4
             | Self::PopTextureView
-            | Self::PushGlobalChannelVector
-            | Self::PushConstVec4
-            | Self::LerpConstant
-            | Self::Spline8Const
             | Self::Permute
             | Self::PopUav
-            | Self::PushTexDimensions
-            | Self::LerpConstantSaturated
-            | Self::Spline4Const
-            | Self::Spline8ChainConst
-            | Self::Gradient4Const
             | Self::Unknown0x5b => 2,
 
             Self::PushExternInputFloat
@@ -225,10 +214,20 @@ impl Opcode {
             | Self::PushExternInputTextureView
             | Self::PushExternInputU32
             | Self::PushExternInputUav
-            | Self::PushTexTilingParams
-            | Self::PushTexTileLayerCount
-            | Self::Unknown0x63
             | Self::PopOutputIndex16
+            | Self::PushConstVec4
+            | Self::LerpConstant
+            | Self::PopSamplerStateBindless
+            | Self::PushSamplerStateResource
+            | Self::PushGlobalChannelVector
+            | Self::Push0x5eChannelVector
+            | Self::PushTextureResource
+            | Self::Spline8Const
+            | Self::LerpConstantSaturated
+            | Self::Spline4Const
+            | Self::Spline8ChainConst
+            | Self::Gradient4Const
+            | Self::Unknown0x49
             => 3,
 
             Self::PushObjectChannelVector => 5,
@@ -237,13 +236,18 @@ impl Opcode {
 
             // Unknowns
             Self::Unknown0x50
-            | Self::Unknown0x5f
-            | Self::Unknown0x64
-            | Self::Unknown0x65
             | Self::Unknown0x66
             | Self::Unknown0x67 => 1,
 
-            Self::Unknown0x49 |  Self::Unknown0x57 | Self::Unknown0x5a | Self::Push0x5eChannelVector => 2,
+            Self::PopTextureViewBindless
+            | Self::PopUavBindless
+            | Self::PopBufferBindless
+            | Self::Unknown0x68
+            | Self::Unknown0x69
+            | Self::Unknown0x6A
+            | Self::Unknown0x6B
+            | Self::Unknown0x6C
+            | Self::Unknown0x6D => 4,
         }
     }
 
@@ -312,11 +316,14 @@ impl Opcode {
             | Self::Unknown0x40
             | Self::Unknown0x41
             | Self::Permute
-            | Self::PopSamplerState
+            | Self::PopSamplerStateBindless
             | Self::PopOutputMat4
             | Self::PopOutputIndex16
             | Self::PopTextureView
             | Self::PopUav
+            | Self::PopTextureViewBindless
+            | Self::PopUavBindless
+            | Self::PopBufferBindless
             => ExpressionDataSource::STACK,
 
             Self::PopOutputIndex8 => ExpressionDataSource::empty(),
@@ -325,7 +332,7 @@ impl Opcode {
             Self::PushTemp => ExpressionDataSource::TEMP,
             Self::PopTemp => ExpressionDataSource::STACK,
 
-             Self::PushSamplerState => ExpressionDataSource::empty(),
+             Self::PushSamplerStateResource => ExpressionDataSource::empty(),
 
             Self::PushConstVec4
             | Self::LerpConstant
@@ -335,9 +342,9 @@ impl Opcode {
             | Self::Spline8ChainConst
             | Self::Gradient4Const => ExpressionDataSource::CONSTANTS,
 
-            Self::PushTexTilingParams
-            | Self::PushTexTileLayerCount
-            | Self::PushTexDimensions => ExpressionDataSource::CONSTANTS,
+            // Self::PushTexTilingParams
+            // | Self::PushTexTileLayerCount
+            // | Self::PushTexDimensions => ExpressionDataSource::CONSTANTS,
 
             Self::PushExternInputFloat
             | Self::PushExternInputVec4
@@ -345,23 +352,26 @@ impl Opcode {
             | Self::PushExternInputTextureView
             | Self::PushExternInputU32
             | Self::PushExternInputUav
-            | Self::Unknown0x63
             => ExpressionDataSource::EXTERN,
 
-            Self::PushGlobalChannelVector=> ExpressionDataSource::GLOBAL_CHANNEL,
-            Self::Push0x5eChannelVector=> ExpressionDataSource::GLOBAL_CHANNEL,
+            Self::PushGlobalChannelVector => ExpressionDataSource::GLOBAL_CHANNEL,
+            Self::Push0x5eChannelVector => ExpressionDataSource::GLOBAL_CHANNEL,
             Self::PushObjectChannelVector => ExpressionDataSource::OBJECT_CHANNEL,
 
             Self::ExtReturn => ExpressionDataSource::empty(),
 
             // Unknowns
             Self::Unknown0x50
-            | Self::Unknown0x5f
-            | Self::Unknown0x64
-            | Self::Unknown0x65
+            | Self::PushTextureResource
             | Self::Unknown0x66
             | Self::Unknown0x67
-            | Self::Unknown0x49 |  Self::Unknown0x57 | Self::Unknown0x5b | Self::Unknown0x5a
+            | Self::Unknown0x68
+            | Self::Unknown0x69
+            | Self::Unknown0x6A
+            | Self::Unknown0x6B
+            | Self::Unknown0x6C
+            | Self::Unknown0x6D
+            | Self::Unknown0x49 | Self::Unknown0x5b
             => ExpressionDataSource::UNKNOWN,
 
         }
@@ -390,7 +400,13 @@ impl<'a> Iterator for OpcodeIterator<'a> {
         let byte = self.data[self.position];
         let opcode = match Opcode::try_from(byte) {
             Ok(op) => op,
-            Err(_) => return Some(Err(anyhow::anyhow!("Unknown opcode: 0x{:02X}", byte))),
+            Err(_) => {
+                return Some(Err(anyhow::anyhow!(
+                    "Unknown opcode: 0x{:02X} at pos 0x{:X}",
+                    byte,
+                    self.position
+                )));
+            }
         };
 
         let args_start = self.position + 1;
@@ -412,7 +428,11 @@ pub fn disassemble(data: &[u8]) -> anyhow::Result<Vec<String>> {
     let mut i = 0;
     while i < data.len() {
         let Ok(opcode) = Opcode::try_from(data[i]) else {
-            anyhow::bail!("Unimplemented opcode: {:02X} ({:02X?})", data[i], data);
+            anyhow::bail!(
+                "Unimplemented opcode: 0x{:02X} @ 0x{i:X} ({:02X?})",
+                data[i],
+                data
+            );
         };
 
         let opcode_size = opcode.size();
@@ -444,7 +464,7 @@ pub fn get_texture_externs_from_bytecode(
     while i < data.len() {
         let ptr = &data[i..];
         let Ok(opcode) = Opcode::try_from(ptr[0]) else {
-            anyhow::bail!("Unimplemented opcode: {:02X}", data[i]);
+            anyhow::bail!("Unimplemented opcode: 0x{:02X} @ 0x{i:X}", data[i]);
         };
 
         let opcode_size = opcode.size();

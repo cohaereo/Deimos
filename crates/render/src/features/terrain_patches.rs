@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use anyhow::Context;
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
@@ -17,12 +19,12 @@ use tiger_pkg::package_manager;
 
 use crate::{
     asset::{Handle, index_buffer::IndexBuffer, texture::Texture, vertex_buffer::VertexBuffer},
-    gpu::{buffer::ImmutableBuffer, command_list::CommandList},
+    gpu::{bindless::FALLBACK_SLOT, buffer::ImmutableBuffer, command_list::CommandList},
     renderer::{
         Renderer,
         packet::{RenderPerFrameNode, RenderPerViewNode, SubmitNode, SubmitNodeContainer},
     },
-    tfx::technique::Technique,
+    tfx::{scope::Scope, technique::Technique},
     visibility::ViewVisibility,
 };
 
@@ -45,6 +47,7 @@ pub struct TerrainPatchesRenderer {
     techniques: Vec<Handle<Technique>>,
     dyemaps: Vec<Handle<Texture>>,
     group_cbuffers: Vec<ImmutableBuffer>,
+    terrain_scope: Arc<Scope>,
 
     technique_shadow: Handle<Technique>,
     technique_depth_only: Handle<Technique>,
@@ -126,6 +129,7 @@ impl TerrainPatchesRenderer {
             techniques,
             dyemaps,
             group_cbuffers,
+            terrain_scope: renderer.globals.scopes.terrain.clone(),
             hash,
             identifier,
         }))
@@ -185,9 +189,15 @@ impl TerrainPatchesRenderer {
         let constants = &self.group_cbuffers[part.group_index as usize];
         constants.bind_cbv(cmd, ShaderStage::Vertex, 11);
 
-        if let Some(dyemap) = self.dyemaps[part.group_index as usize].get() {
+        let dyemap_view = self.dyemaps[part.group_index as usize].get_ref(|dyemap| {
             dyemap.bind(cmd, 14, ShaderStage::Pixel);
-        }
+            dyemap.view
+        });
+        let dyemap_index = dyemap_view.map_or(FALLBACK_SLOT, |view| {
+            cmd.gpu().bindless().sampled_image_index(cmd.gpu(), view)
+        });
+        self.terrain_scope
+            .bind_stage_with_overrides(cmd, ShaderStage::Pixel, &[(1, dyemap_index)]);
 
         let technique = match render_stage {
             RenderStage::ShadowGenerate => &self.technique_shadow,

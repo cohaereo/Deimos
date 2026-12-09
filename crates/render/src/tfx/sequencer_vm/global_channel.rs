@@ -31,8 +31,8 @@ impl GlobalChannelExpression {
             &externs.unk_sequencer_values,
         ) {
             error!(
-                "Failed to evaluate global channel {:08X} bytecode: {e:?}",
-                self.channel_id
+                "Failed to evaluate global channel {:08X} bytecode: {e:?} ({:02X?}, {:?})",
+                self.channel_id, &self.bytecode, &self.bytecode_constants
             );
 
             let ip = interpreter.ip;

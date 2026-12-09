@@ -12,18 +12,20 @@ use anyhow::Context;
 use ash::vk;
 use deimos_data::{
     tag::WideHash,
-    tfx::{ExternIndex, SDynamicCore, SSamplerReference, ShaderStage},
+    tfx::{ExternIndex, SBytecodeReference, SDynamicCore, ShaderStage},
 };
 use deimos_ecs::object::ObjectChannel;
 use glam::Vec4;
 use itertools::Itertools;
 use parking_lot::RwLock;
+use smallvec::SmallVec;
 use tiger_pkg::{TagHash, package_manager};
 
 use crate::{
     asset::{AssetManager, Handle, texture::Texture},
     gpu::{
         Gpu,
+        bindless::FALLBACK_SLOT,
         command_list::{CommandList, ConstantBufferView},
     },
     tfx::{
@@ -41,6 +43,8 @@ use crate::{
 };
 
 const EXPRESSION_CACHE_SLOTS: usize = 32;
+
+type BindlessIndices = SmallVec<[(u32, u32); 8]>;
 
 struct ExpressionCacheSlot {
     generation: u32,
@@ -96,6 +100,9 @@ pub struct DynamicCore {
     pub uavs: Vec<(u32, UavSource)>,
     has_dynamic_textures: bool,
 
+    pub bindless_textures: Vec<(u32, ResolvedTextureSource)>,
+    pub bindless_uavs: Vec<(u32, UavSource)>,
+
     pub initial_constants: Vec<Vec4>,
     pub cbuffer_size: usize,
 
@@ -130,34 +137,46 @@ impl DynamicCore {
             cache_frame: AtomicUsize::new(usize::MAX),
             constants_hash: AtomicU64::new(0),
             has_dynamic_textures: false,
+            bindless_textures: Vec::new(),
+            bindless_uavs: Vec::new(),
         };
 
         let mut resources = DynamicCoreResources::extract(gpu, &core.data, stage)?;
         std::mem::swap(&mut resources.samplers, &mut core.samplers);
         std::mem::swap(&mut resources.uavs, &mut core.uavs);
+        std::mem::swap(&mut resources.uavs_bindless, &mut core.bindless_uavs);
 
-        for (slot, t) in resources.textures {
-            match t {
-                TextureSource::Static(tag) => {
-                    let texture = asset_manager.load(tag);
-                    core.textures
-                        .push((slot, ResolvedTextureSource::Static(texture)));
-                }
-                TextureSource::Dynamic {
+        let mut resolve_texture = |source| match source {
+            TextureSource::Static(tag) => ResolvedTextureSource::Static(asset_manager.load(tag)),
+            TextureSource::Dynamic {
+                extern_index,
+                offset,
+            } => {
+                core.has_dynamic_textures = true;
+                ResolvedTextureSource::Dynamic {
                     extern_index,
                     offset,
-                } => {
-                    core.has_dynamic_textures = true;
-                    core.textures.push((
-                        slot,
-                        ResolvedTextureSource::Dynamic {
-                            extern_index,
-                            offset,
-                        },
-                    ));
                 }
             }
-        }
+        };
+        let textures = resources
+            .textures
+            .into_iter()
+            .map(|(slot, t)| (slot, resolve_texture(t)))
+            .collect_vec();
+        let bindless_textures = resources
+            .textures_bindless
+            .into_iter()
+            .map(|(elem, t)| (elem, resolve_texture(t)))
+            .collect_vec();
+        core.textures = textures;
+        core.bindless_textures = bindless_textures;
+
+        let bindless_samplers: BindlessIndices = resources
+            .samplers_bindless
+            .iter()
+            .map(|&(elem, sampler)| (elem, gpu.bindless().sampler_index(gpu, sampler)))
+            .collect();
 
         core.data.bytecode =
             filter_bytecode_assignments(&core.data.bytecode).context("filtering bytecode")?;
@@ -185,6 +204,25 @@ impl DynamicCore {
                 vec4s.clone()
             }
         };
+
+        let bindless_elements = bindless_samplers
+            .iter()
+            .map(|(elem, _)| *elem)
+            .chain(core.bindless_textures.iter().map(|(elem, _)| *elem))
+            .chain(core.bindless_uavs.iter().map(|(elem, _)| *elem));
+        if let Some(max_elem) = bindless_elements.max() {
+            if core.data.constant_buffer_slot < 0 {
+                warn!(
+                    "Dynamic core ({stage:?}) has bindless resources but no constant buffer to write their indices to"
+                );
+            }
+            if core.initial_constants.len() <= max_elem as usize {
+                core.initial_constants
+                    .resize(max_elem as usize + 1, Vec4::ZERO);
+            }
+        }
+        write_bindless_indices(&mut core.initial_constants, &bindless_samplers);
+
         core.cbuffer_size = core.initial_constants.len() * size_of::<Vec4>();
         core.recompute_constants_hash();
 
@@ -214,11 +252,17 @@ impl DynamicCore {
         &self,
         cmd: &CommandList,
         object_channels: Option<&AHashMap<u32, ObjectChannel>>,
+        cbuffer_size: usize,
+        bindless_indices: &[(u32, u32)],
     ) -> Option<u64> {
         let mut hasher = ahash::AHasher::default();
-        hasher.write_usize(self.cbuffer_size);
+        hasher.write_usize(cbuffer_size);
         hasher.write_u64(self.constants_hash.load(Ordering::Relaxed));
         hasher.write_u64(cmd.externs.base_generation());
+        for &(elem, index) in bindless_indices {
+            hasher.write_u32(elem);
+            hasher.write_u32(index);
+        }
 
         for read in &self.expression_access.local_extern_reads {
             if let Some((ptr, type_id)) = cmd
@@ -277,23 +321,30 @@ impl DynamicCore {
         cmd: &CommandList,
         object_channels: Option<&AHashMap<u32, ObjectChannel>>,
         cache_key: Option<u64>,
+        cbuffer_size: usize,
+        bindless_indices: &[(u32, u32)],
     ) -> anyhow::Result<u64> {
         let mut buffer = cmd
             .gpu()
             .frame()
             .upload
-            .alloc_slice(self.cbuffer_size)
+            .alloc_slice(cbuffer_size)
             .context("allocating cbuffer")?;
         let address = buffer.virtual_address();
         let out: &mut [Vec4] = bytemuck::cast_slice_mut(buffer.as_mut_slice());
 
-        out.copy_from_slice(&self.initial_constants);
+        let (initial, extra) = out.split_at_mut(self.initial_constants.len().min(out.len()));
+        initial.copy_from_slice(&self.initial_constants[..initial.len()]);
+        extra.fill(Vec4::ZERO);
         let mut interpreter = InterpreterState::new(&self.data.bytecode).with_externs(&cmd.externs);
         if let Some(object_channels) = object_channels {
             interpreter = interpreter.with_object_channels(object_channels);
         }
 
-        match interpreter.evaluate(&self.data.bytecode_constants, out) {
+        let result = interpreter.evaluate(&self.data.bytecode_constants, out);
+        write_bindless_indices(out, bindless_indices);
+
+        match result {
             Ok(()) => {
                 if let Some(cache_key) = cache_key {
                     self.store_constant_address(cache_key, address);
@@ -337,6 +388,15 @@ impl DynamicCore {
         cmd: &mut CommandList,
         object_channels: Option<&AHashMap<u32, ObjectChannel>>,
     ) -> anyhow::Result<()> {
+        self.prepare_with_overrides(cmd, object_channels, &[])
+    }
+
+    pub fn prepare_with_overrides(
+        &self,
+        cmd: &mut CommandList,
+        object_channels: Option<&AHashMap<u32, ObjectChannel>>,
+        overrides: &[(u32, u32)],
+    ) -> anyhow::Result<()> {
         if self.data.constant_buffer_slot >= 0 {
             self.clear_cache_if_new_frame(cmd);
             let varying_object_channels = object_channels.is_some_and(|channels| {
@@ -345,9 +405,18 @@ impl DynamicCore {
                     .iter()
                     .any(|channel| channels.contains_key(channel))
             });
+            let mut bindless_indices = self.resolve_bindless_indices(cmd);
+            bindless_indices.extend_from_slice(overrides);
+            let cbuffer_size = overrides
+                .iter()
+                .map(|&(elem, _)| (elem as usize + 1) * size_of::<Vec4>())
+                .fold(self.cbuffer_size, usize::max);
+
             let cache_key = (self.cache_enabled.load(Ordering::Relaxed)
                 && !varying_object_channels)
-                .then(|| self.compute_cache_key(cmd, object_channels))
+                .then(|| {
+                    self.compute_cache_key(cmd, object_channels, cbuffer_size, &bindless_indices)
+                })
                 .flatten();
 
             let gpu = cmd.gpu();
@@ -365,7 +434,13 @@ impl DynamicCore {
                     gpu.num_expression_cache_bypasses
                         .fetch_add(1, Ordering::Relaxed);
                 }
-                self.evaluate_constants(cmd, object_channels, cache_key)?
+                self.evaluate_constants(
+                    cmd,
+                    object_channels,
+                    cache_key,
+                    cbuffer_size,
+                    &bindless_indices,
+                )?
             };
 
             cmd.set_shader_constant_buffer_view(
@@ -373,7 +448,7 @@ impl DynamicCore {
                 self.data.constant_buffer_slot as u32,
                 Some(ConstantBufferView {
                     addr: address,
-                    size: self.cbuffer_size as u64,
+                    size: cbuffer_size as u64,
                 }),
             );
         }
@@ -409,29 +484,8 @@ impl DynamicCore {
                     extern_index,
                     offset,
                 } => {
-                    let value = cmd
-                        .externs
-                        .get_extern_value::<TextureView>(*extern_index, *offset as usize);
-                    let srv = value.and_then(|v| v.get_srv());
-                    if let Some(view) = srv {
-                        cmd.set_shader_resource_view(self.stage, *slot, Some(view));
-                    } else {
-                        match cmd.gpu().magic_textures.get_texture(
-                            cmd.gpu(),
-                            (*extern_index, *offset),
-                            extern_filler(*extern_index, *offset),
-                        ) {
-                            Ok(srv) => {
-                                cmd.set_shader_resource_view(self.stage, *slot, Some(srv));
-                            }
-                            Err(e) => {
-                                error!(
-                                    "Failed to create magic texture for {extern_index:?}+0x{offset:X}: {e:?}"
-                                );
-                                cmd.set_shader_resource_view(self.stage, *slot, None);
-                            }
-                        }
-                    }
+                    let srv = resolve_extern_srv(cmd, *extern_index, *offset);
+                    cmd.set_shader_resource_view(self.stage, *slot, srv);
                 }
             }
         }
@@ -439,14 +493,50 @@ impl DynamicCore {
         Ok(())
     }
 
+    fn resolve_bindless_indices(&self, cmd: &CommandList) -> BindlessIndices {
+        let gpu = cmd.gpu();
+        let heap = gpu.bindless();
+
+        let textures = self.bindless_textures.iter().map(|(elem, texture)| {
+            let view = match texture {
+                ResolvedTextureSource::Static(handle) => handle.get_ref(|t| t.view),
+                ResolvedTextureSource::Dynamic {
+                    extern_index,
+                    offset,
+                } => resolve_extern_srv(cmd, *extern_index, *offset),
+            };
+            let index = view.map_or(FALLBACK_SLOT, |view| heap.sampled_image_index(gpu, view));
+            (*elem, index)
+        });
+
+        let uavs = self.bindless_uavs.iter().map(|(elem, uav)| {
+            let view = match uav {
+                UavSource::Dynamic {
+                    extern_index,
+                    offset,
+                } => cmd
+                    .externs
+                    .get_extern_value::<Uav>(*extern_index, *offset as usize)
+                    .and_then(|u| u.get_uav()),
+            };
+            let index = view.map_or(FALLBACK_SLOT, |view| heap.storage_image_index(gpu, view));
+            (*elem, index)
+        });
+
+        textures.chain(uavs).collect()
+    }
+
     pub fn all_textures_loaded(&self) -> bool {
-        self.textures.iter().all(|(_, tex)| {
-            if let ResolvedTextureSource::Static(handle) = tex {
-                handle.is_loaded()
-            } else {
-                true
-            }
-        })
+        self.textures
+            .iter()
+            .chain(&self.bindless_textures)
+            .all(|(_, tex)| {
+                if let ResolvedTextureSource::Static(handle) = tex {
+                    handle.is_loaded()
+                } else {
+                    true
+                }
+            })
     }
 
     /// Does this dynamic core resolve dynamic textures?
@@ -454,6 +544,39 @@ impl DynamicCore {
     /// **Note: Techniques may have manually bound textures that aren't referenced by the dynamic core (eg. terrain dyemap)**
     pub const fn has_dynamic_textures(&self) -> bool {
         self.has_dynamic_textures
+    }
+}
+
+fn write_bindless_indices(constants: &mut [Vec4], indices: &[(u32, u32)]) {
+    let words: &mut [u32] = bytemuck::cast_slice_mut(constants);
+    for &(elem, index) in indices {
+        if let Some(x) = words.get_mut(elem as usize * 4) {
+            *x = index;
+        }
+    }
+}
+fn resolve_extern_srv(
+    cmd: &CommandList,
+    extern_index: ExternIndex,
+    offset: u32,
+) -> Option<vk::ImageView> {
+    let value = cmd
+        .externs
+        .get_extern_value::<TextureView>(extern_index, offset as usize);
+    if let Some(view) = value.and_then(|v| v.get_srv()) {
+        return Some(view);
+    }
+
+    match cmd.gpu().magic_textures.get_texture(
+        cmd.gpu(),
+        (extern_index, offset),
+        extern_filler(extern_index, offset),
+    ) {
+        Ok(srv) => Some(srv),
+        Err(e) => {
+            error!("Failed to create magic texture for {extern_index:?}+0x{offset:X}: {e:?}");
+            None
+        }
     }
 }
 
@@ -515,8 +638,11 @@ pub enum TextureSource {
 /// Resources extracted from dynamic core
 pub struct DynamicCoreResources {
     pub samplers: Vec<(u32, vk::Sampler)>,
+    pub samplers_bindless: Vec<(u32, vk::Sampler)>,
     pub textures: Vec<(u32, TextureSource)>,
     pub uavs: Vec<(u32, UavSource)>,
+    pub textures_bindless: Vec<(u32, TextureSource)>,
+    pub uavs_bindless: Vec<(u32, UavSource)>,
 }
 
 impl DynamicCoreResources {
@@ -525,26 +651,29 @@ impl DynamicCoreResources {
             samplers: Vec::new(),
             textures: Vec::new(),
             uavs: Vec::new(),
+            samplers_bindless: Vec::new(),
+            textures_bindless: Vec::new(),
+            uavs_bindless: Vec::new(),
         };
 
         res.textures.extend(
             core.textures
                 .iter()
+                .filter(|t| t.slot <= 32)
                 .map(|t| (t.slot, TextureSource::Static(t.texture))),
         );
 
-        let mut sampler_tags = Vec::new();
+        let mut sampler_tags_bindless = Vec::new();
 
         extract_textures_and_samplers(
             &core.bytecode,
             &core.samplers,
-            &mut sampler_tags,
-            &mut res.textures,
-            &mut res.uavs,
+            &mut sampler_tags_bindless,
+            &mut res,
         )?;
 
         let mut sampler_cache = gpu.sampler_cache.lock();
-        for (slot, tag) in sampler_tags {
+        for (slot, tag) in sampler_tags_bindless {
             let sampler_entry = package_manager()
                 .get_entry(tag)
                 .context("missing entry for sampler")?;
@@ -556,7 +685,7 @@ impl DynamicCoreResources {
                 .entry(desc.clone())
                 .or_insert_with(|| unsafe { gpu.create_sampler(&desc.to_vk(), None).unwrap() });
 
-            res.samplers.push((slot, *sampler));
+            res.samplers_bindless.push((slot, *sampler));
         }
 
         Ok(res)
@@ -565,10 +694,9 @@ impl DynamicCoreResources {
 
 fn extract_textures_and_samplers(
     bytecode: &[u8],
-    static_samplers: &[SSamplerReference],
-    samplers: &mut Vec<(u32, TagHash)>,
-    textures: &mut Vec<(u32, TextureSource)>,
-    uavs: &mut Vec<(u32, UavSource)>,
+    resources: &[SBytecodeReference],
+    samplers_bindless: &mut Vec<(u32, TagHash)>,
+    out: &mut DynamicCoreResources,
 ) -> anyhow::Result<()> {
     let mut last_sampler = None;
     let mut last_texture = None;
@@ -579,19 +707,20 @@ fn extract_textures_and_samplers(
         let (op, ptr) = op?;
 
         match op {
-            Opcode::PushSamplerState => {
-                let index = ptr[0];
-                let sampler = static_samplers
-                    .get(index as usize)
-                    .context("Invalid sampler index")?;
-                last_sampler = Some(sampler.sampler);
+            Opcode::PushSamplerStateResource => {
+                let index = u16::from_le_bytes([ptr[0], ptr[1]]) as usize;
+                let res = resources.get(index).context("Invalid resource index")?;
+                let WideHash::Hash32(sampler) = res.resource else {
+                    anyhow::bail!("Resource {index} is not a sampler")
+                };
+                last_sampler = Some(sampler);
             }
-            Opcode::PopSamplerState => {
-                let slot = ptr[0] & 0x1F;
+            Opcode::PopSamplerStateBindless => {
+                let bindless_index_slot = u16::from_le_bytes([ptr[0], ptr[1]]);
                 let sampler = last_sampler
                     .take()
                     .context("Sampler state was not pushed")?;
-                samplers.push((slot as u32, sampler));
+                samplers_bindless.push((bindless_index_slot as u32, sampler));
             }
             Opcode::PushExternInputTextureView => {
                 let extern_id = ExternIndex::try_from(ptr[0])
@@ -603,10 +732,37 @@ fn extract_textures_and_samplers(
                     offset,
                 });
             }
+            Opcode::PushTextureResource => {
+                let index = u16::from_le_bytes([ptr[0], ptr[1]]) as usize;
+                let res = resources.get(index).context("Invalid resource index")?;
+                let WideHash::Hash64(texture) = res.resource else {
+                    anyhow::bail!("Resource {index} is not a texture")
+                };
+                last_texture = Some(TextureSource::Static(WideHash::Hash64(texture)));
+            }
             Opcode::PopTextureView => {
                 let slot = ptr[0] & 0x1F;
                 let texture = last_texture.take().context("Texture view was not pushed")?;
-                textures.push((slot as u32, texture));
+                out.textures.push((slot as u32, texture));
+            }
+            Opcode::PopBufferBindless => {
+                let texture = last_texture.take().context("Texture view was not pushed")?;
+                let _unk0 = ptr[0];
+                let bindless_index_slot = u16::from_le_bytes([ptr[1], ptr[2]]);
+                out.textures_bindless
+                    .push((bindless_index_slot as u32, texture));
+            }
+            Opcode::PopTextureViewBindless => {
+                let texture = last_texture.take().context("Texture view was not pushed")?;
+                let _unk0 = ptr[0];
+                let bindless_index_slot = u16::from_le_bytes([ptr[1], ptr[2]]);
+                out.textures_bindless
+                    .push((bindless_index_slot as u32, texture));
+            }
+            Opcode::Unknown0x67 => {
+                let _texture = last_texture.take().context("Texture view was not pushed")?;
+                // ???
+                warn!("Stubbed: Unknown0x67. (input=texture output=nothing/???)");
             }
             Opcode::PushExternInputUav => {
                 let extern_id = ExternIndex::try_from(ptr[0])
@@ -621,7 +777,13 @@ fn extract_textures_and_samplers(
             Opcode::PopUav => {
                 let slot = ptr[0] & 0x1F;
                 let uav = last_uav.take().context("UAV was not pushed")?;
-                uavs.push((slot as u32, uav));
+                out.uavs.push((slot as u32, uav));
+            }
+            Opcode::PopUavBindless => {
+                let uav = last_uav.take().context("UAV was not pushed")?;
+                let _unk0 = ptr[0];
+                let bindless_index_slot = u16::from_le_bytes([ptr[1], ptr[2]]);
+                out.uavs_bindless.push((bindless_index_slot as u32, uav));
             }
             _ => {
                 anyhow::ensure!(
@@ -645,12 +807,16 @@ fn filter_bytecode_assignments(original: &[u8]) -> anyhow::Result<Vec<u8>> {
 
         if matches!(
             op,
-            Opcode::PushSamplerState
-                | Opcode::PopSamplerState
+            Opcode::PushSamplerStateResource
+                | Opcode::PushTextureResource
+                | Opcode::PopSamplerStateBindless
                 | Opcode::PushExternInputTextureView
                 | Opcode::PopTextureView
                 | Opcode::PushExternInputUav
                 | Opcode::PopUav
+                | Opcode::PopUavBindless
+                | Opcode::PopTextureViewBindless
+                | Opcode::PopBufferBindless
         ) {
             offset += op.size();
             continue;

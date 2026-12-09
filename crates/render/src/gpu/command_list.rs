@@ -10,6 +10,7 @@ use tiger_pkg::TagHash;
 use crate::{
     gpu::{
         command_buffer::CommandBuffer,
+        pipeline_cache::STAGE_SETS,
         render_target::{DepthBuffer, RenderTarget},
     },
     tfx::externs::LocalExternContainer,
@@ -284,11 +285,15 @@ impl CommandList {
             return;
         }
 
-        let binding_info = self.gpu.frame().descriptors.binding_info();
+        // Buffer 0: per-frame descriptor heap, buffer 1: persistent bindless heap
+        let binding_infos = [
+            self.gpu.frame().descriptors.binding_info(),
+            self.gpu.bindless().binding_info(),
+        ];
         unsafe {
             self.gpu
                 .descriptor_buffer
-                .cmd_bind_descriptor_buffers(*self.cmd, std::slice::from_ref(&binding_info));
+                .cmd_bind_descriptor_buffers(*self.cmd, &binding_infos);
         }
         self.descriptor_buffer_bound = true;
     }
@@ -296,15 +301,11 @@ impl CommandList {
     pub fn set_descriptor_buffer_offsets(
         &self,
         pipeline_layout: vk::PipelineLayout,
-        first_set: u32,
-        layouts: &[vk::DescriptorSetLayout],
-        offsets: &[vk::DeviceSize],
+        offsets: &[vk::DeviceSize; STAGE_SETS],
     ) {
         self.set_descriptor_buffer_offsets_for(
             vk::PipelineBindPoint::GRAPHICS,
             pipeline_layout,
-            first_set,
-            layouts,
             offsets,
         );
     }
@@ -312,15 +313,11 @@ impl CommandList {
     pub fn set_compute_descriptor_buffer_offsets(
         &self,
         pipeline_layout: vk::PipelineLayout,
-        first_set: u32,
-        layouts: &[vk::DescriptorSetLayout],
-        offsets: &[vk::DeviceSize],
+        offsets: &[vk::DeviceSize; STAGE_SETS],
     ) {
         self.set_descriptor_buffer_offsets_for(
             vk::PipelineBindPoint::COMPUTE,
             pipeline_layout,
-            first_set,
-            layouts,
             offsets,
         );
     }
@@ -329,14 +326,8 @@ impl CommandList {
         &self,
         bind_point: vk::PipelineBindPoint,
         pipeline_layout: vk::PipelineLayout,
-        first_set: u32,
-        layouts: &[vk::DescriptorSetLayout],
-        offsets: &[vk::DeviceSize],
+        offsets: &[vk::DeviceSize; STAGE_SETS],
     ) {
-        debug_assert_eq!(layouts.len(), offsets.len());
-        debug_assert!(layouts.len() <= 8);
-
-        let buffer_indices = [0u32; 8];
         unsafe {
             self.gpu
                 .descriptor_buffer
@@ -344,9 +335,19 @@ impl CommandList {
                     *self.cmd,
                     bind_point,
                     pipeline_layout,
-                    first_set,
-                    &buffer_indices[..layouts.len()],
+                    0,
+                    &[0u32; STAGE_SETS],
                     offsets,
+                );
+            self.gpu
+                .descriptor_buffer
+                .cmd_set_descriptor_buffer_offsets(
+                    *self.cmd,
+                    bind_point,
+                    pipeline_layout,
+                    dxil2spirv::SET_RESOURCE_HEAP,
+                    &[1u32; 2],
+                    &self.gpu.bindless().set_offsets(),
                 );
         }
     }

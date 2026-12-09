@@ -16,6 +16,7 @@ use tracing::debug_span;
 use crate::gpu::{
     Gpu,
     alloc::{AllocCategory, BufferAllocDesc, ImageAllocDesc, image::Image},
+    bindless::HeapViewDesc,
     command_buffer::{IMAGE_STATE_SHADER_READ, IMAGE_STATE_TRANSFER_DST},
     command_list::CommandList,
 };
@@ -333,6 +334,8 @@ impl Texture {
             )?
         };
 
+        gpu.register_bindless_view(view, HeapViewDesc::new(view_type));
+
         Ok(Self {
             gpu: gpu.clone(),
             image,
@@ -347,6 +350,7 @@ impl Texture {
 
 impl Drop for Texture {
     fn drop(&mut self) {
+        self.gpu.release_bindless_view(self.view);
         unsafe { self.gpu.destroy_image_view(self.view, None) };
     }
 }

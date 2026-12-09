@@ -30,10 +30,9 @@ pub struct SBubbleParentShallow {
     pub file_size: u64,
 
     #[offset(0x8)]
-    pub definition: TagHash,
-    pub unkc: Padding<4>,
+    pub definition: WideHash,
 
-    pub unk10: u64,
+    pub unk18: u64,
     pub map_name: FnvHash,
 }
 
@@ -42,11 +41,9 @@ pub struct SBubbleParentShallow {
 pub struct SBubbleParent {
     pub file_size: u64,
 
-    #[offset(0x8)]
-    pub definition: TagRef<SBubbleDefinition>,
-    pub unkc: Padding<4>,
+    pub definition: WideTag<SBubbleDefinition>,
 
-    pub unk10: u64,
+    pub unk18: u64,
     pub map_name: FnvHash,
 }
 

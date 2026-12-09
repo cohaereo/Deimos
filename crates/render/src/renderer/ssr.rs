@@ -13,7 +13,7 @@ use crate::{
     gpu::{
         Gpu,
         command_list::{CommandList, ConstantBufferView, DepthMode},
-        pipeline_cache::{PipelineKey, ShaderInfo, TechniqueLayout},
+        pipeline_cache::{PipelineKey, STAGE_SETS, ShaderInfo, TechniqueLayout},
     },
     renderer::next_builtin_shader_handle,
     tfx::technique::Technique,
@@ -166,8 +166,8 @@ impl SsrRenderer {
         cmd.set_shader_resource_view(ShaderStage::Pixel, 3, Some(material));
         cmd.set_shader_sampler(ShaderStage::Pixel, 0, Some(gpu.default_sampler));
 
-        let mut offsets = [0u64; 8];
-        for set_index in 0..self.layout.set_layouts.len() {
+        let mut offsets = [0u64; STAGE_SETS];
+        for set_index in 0..STAGE_SETS {
             let size = self.layout.set_sizes[set_index];
             if size == 0 {
                 continue;
@@ -194,12 +194,7 @@ impl SsrRenderer {
         }
 
         cmd.bind_descriptor_buffer();
-        cmd.set_descriptor_buffer_offsets(
-            self.layout.pipeline_layout,
-            0,
-            &self.layout.set_layouts,
-            &offsets,
-        );
+        cmd.set_descriptor_buffer_offsets(self.layout.pipeline_layout, &offsets);
         cmd.bind_pipeline(self.pipeline);
         cmd.draw(0..4, 0..1);
 

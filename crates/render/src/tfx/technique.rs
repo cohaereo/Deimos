@@ -17,7 +17,7 @@ use crate::{
         Gpu,
         command_list::{CommandList, ConstantBufferView},
         descriptor::DescriptorWriter,
-        pipeline_cache::{PipelineKey, ShaderInfo, TechniqueLayout},
+        pipeline_cache::{PipelineKey, STAGE_SETS, ShaderInfo, TechniqueLayout},
     },
     tfx::{dynamic_core::DynamicCore, scope::ShaderStageExt},
 };
@@ -163,8 +163,8 @@ impl Technique {
             pipeline
         };
 
-        let mut offsets = [0u64; 8];
-        for set_index in 0..layout.set_layouts.len() {
+        let mut offsets = [0u64; STAGE_SETS];
+        for set_index in 0..STAGE_SETS {
             let size = layout.set_sizes[set_index];
             if size == 0 {
                 continue;
@@ -196,7 +196,7 @@ impl Technique {
         }
 
         cmd.bind_descriptor_buffer();
-        cmd.set_descriptor_buffer_offsets(layout.pipeline_layout, 0, &layout.set_layouts, &offsets);
+        cmd.set_descriptor_buffer_offsets(layout.pipeline_layout, &offsets);
         cmd.bind_pipeline(pipeline);
     }
 
@@ -343,8 +343,8 @@ impl ComputeTechnique {
             .context("while preparing compute stage")?;
 
         let gpu = cmd.gpu().clone();
-        let mut offsets = [0u64; 8];
-        for set_index in 0..self.layout.set_layouts.len() {
+        let mut offsets = [0u64; STAGE_SETS];
+        for set_index in 0..STAGE_SETS {
             let size = self.layout.set_sizes[set_index];
             if size == 0 {
                 continue;
@@ -365,12 +365,7 @@ impl ComputeTechnique {
         }
 
         cmd.bind_descriptor_buffer();
-        cmd.set_compute_descriptor_buffer_offsets(
-            self.layout.pipeline_layout,
-            0,
-            &self.layout.set_layouts,
-            &offsets,
-        );
+        cmd.set_compute_descriptor_buffer_offsets(self.layout.pipeline_layout, &offsets);
         cmd.bind_compute_pipeline(self.pipeline);
 
         Ok(())

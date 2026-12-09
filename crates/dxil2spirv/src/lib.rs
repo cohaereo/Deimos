@@ -43,11 +43,19 @@ pub struct SlotUsage {
 
     pub srv_types: [SlotType; MAX_SLOTS],
     pub uav_types: [SlotType; MAX_SLOTS],
+
+    pub resource_heap: bool,
+    pub sampler_heap: bool,
 }
 
 impl SlotUsage {
     pub const fn is_empty(&self) -> bool {
-        self.cbv == 0 && self.srv == 0 && self.sampler == 0 && self.uav == 0
+        self.cbv == 0
+            && self.srv == 0
+            && self.sampler == 0
+            && self.uav == 0
+            && !self.resource_heap
+            && !self.sampler_heap
     }
 
     pub fn iter_mask(mask: u32) -> impl Iterator<Item = u32> {
@@ -62,6 +70,107 @@ pub const SET_UAV: u32 = 3;
 
 /// Number of descriptor sets reserved per shader stage
 pub const SETS_PER_STAGE: u32 = 4;
+
+pub const SET_RESOURCE_HEAP: u32 = 8;
+pub const SET_SAMPLER_HEAP: u32 = 9;
+pub const SAMPLER_HEAP_BINDING: u32 = 0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u32)]
+pub enum HeapBinding {
+    SampledImage1D = 0,
+    SampledImage1DArray,
+    SampledImage2D,
+    SampledImage2DArray,
+    SampledImage3D,
+    SampledImageCube,
+    SampledImageCubeArray,
+    SampledImage2DMS,
+    SampledImage2DMSArray,
+    /// Typed, raw and structured SRV buffers
+    UniformTexelBuffer,
+    StorageImage1D,
+    StorageImage1DArray,
+    StorageImage2D,
+    StorageImage2DArray,
+    StorageImage3D,
+    /// Typed, raw and structured UAV buffers
+    StorageTexelBuffer,
+}
+
+impl HeapBinding {
+    pub const ALL: [Self; 16] = [
+        Self::SampledImage1D,
+        Self::SampledImage1DArray,
+        Self::SampledImage2D,
+        Self::SampledImage2DArray,
+        Self::SampledImage3D,
+        Self::SampledImageCube,
+        Self::SampledImageCubeArray,
+        Self::SampledImage2DMS,
+        Self::SampledImage2DMSArray,
+        Self::UniformTexelBuffer,
+        Self::StorageImage1D,
+        Self::StorageImage1DArray,
+        Self::StorageImage2D,
+        Self::StorageImage2DArray,
+        Self::StorageImage3D,
+        Self::StorageTexelBuffer,
+    ];
+
+    const fn for_srv(kind: dxil_spv_resource_kind) -> Option<Self> {
+        Some(match kind {
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_1D => Self::SampledImage1D,
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_1D_ARRAY => {
+                Self::SampledImage1DArray
+            }
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_2D => Self::SampledImage2D,
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_2D_ARRAY => {
+                Self::SampledImage2DArray
+            }
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_3D => Self::SampledImage3D,
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_CUBE => Self::SampledImageCube,
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_CUBE_ARRAY => {
+                Self::SampledImageCubeArray
+            }
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_2DMS => Self::SampledImage2DMS,
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_2D_MS_ARRAY => {
+                Self::SampledImage2DMSArray
+            }
+            kind if is_buffer_kind(kind) => Self::UniformTexelBuffer,
+            _ => return None,
+        })
+    }
+
+    const fn for_uav(kind: dxil_spv_resource_kind) -> Option<Self> {
+        Some(match kind {
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_1D => Self::StorageImage1D,
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_1D_ARRAY => {
+                Self::StorageImage1DArray
+            }
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_2D => Self::StorageImage2D,
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_2D_ARRAY => {
+                Self::StorageImage2DArray
+            }
+            dxil_spv_resource_kind_DXIL_SPV_RESOURCE_KIND_TEXTURE_3D => Self::StorageImage3D,
+            kind if is_buffer_kind(kind) => Self::StorageTexelBuffer,
+            _ => return None,
+        })
+    }
+}
+
+const fn is_heap_access(binding: &dxil_spv_d3d_binding) -> bool {
+    binding.register_space == u32::MAX && binding.register_index == u32::MAX
+}
+
+const fn set_heap_binding(binding: &mut dxil_spv_vulkan_binding, set: u32, index: u32) {
+    binding.set = set;
+    binding.binding = index;
+    binding.descriptor_type =
+        dxil_spv_vulkan_descriptor_type_DXIL_SPV_VULKAN_DESCRIPTOR_TYPE_IDENTITY;
+    binding.bindless.use_heap = 1;
+    binding.bindless.heap_root_offset = 0;
+}
 
 struct RemapperContext {
     slots: SlotUsage,
@@ -183,6 +292,11 @@ unsafe extern "C" fn cbv_remapper(
     vk_binding: *mut dxil_spv_cbv_vulkan_binding,
 ) -> dxil_spv_bool {
     unsafe {
+        if is_heap_access(&*d3d_binding) {
+            eprintln!("Constant buffers from ResourceDescriptorHeap are not supported");
+            return 0;
+        }
+
         let ctx = &mut *(userdata.cast::<RemapperContext>());
         let register_index = (*d3d_binding).register_index;
 
@@ -213,6 +327,22 @@ unsafe extern "C" fn srv_remapper(
         let ctx = &mut *(userdata.cast::<RemapperContext>());
         let register_index = (*d3d_binding).register_index;
         let kind = (*d3d_binding).kind;
+
+        if is_heap_access(&*d3d_binding) {
+            let Some(heap_binding) = HeapBinding::for_srv(kind) else {
+                eprintln!("Unsupported SRV resource kind {kind} in ResourceDescriptorHeap");
+                return 0;
+            };
+
+            set_heap_binding(
+                &mut (*vk_binding).buffer_binding,
+                SET_RESOURCE_HEAP,
+                heap_binding as u32,
+            );
+            (*vk_binding).offset_binding = std::mem::zeroed();
+            ctx.slots.resource_heap = true;
+            return 1;
+        }
 
         let binding = &mut (*vk_binding).buffer_binding;
         binding.set = ctx.set_base + SET_SRV;
@@ -248,6 +378,12 @@ unsafe extern "C" fn sampler_remapper(
         let ctx = &mut *(userdata.cast::<RemapperContext>());
         let register_index = (*d3d_binding).register_index;
 
+        if is_heap_access(&*d3d_binding) {
+            set_heap_binding(&mut *vk_binding, SET_SAMPLER_HEAP, SAMPLER_HEAP_BINDING);
+            ctx.slots.sampler_heap = true;
+            return 1;
+        }
+
         (*vk_binding).set = ctx.set_base + SET_SAMPLER;
         (*vk_binding).binding = register_index;
         (*vk_binding).descriptor_type =
@@ -276,6 +412,28 @@ unsafe extern "C" fn uav_remapper(
         let ctx = &mut *(userdata.cast::<RemapperContext>());
         let register_index = (*d3d_binding).d3d_binding.register_index;
         let kind = (*d3d_binding).d3d_binding.kind;
+
+        if is_heap_access(&(*d3d_binding).d3d_binding) {
+            if (*d3d_binding).has_counter != 0 {
+                eprintln!("UAV counters from ResourceDescriptorHeap are not supported");
+                return 0;
+            }
+
+            let Some(heap_binding) = HeapBinding::for_uav(kind) else {
+                eprintln!("Unsupported UAV resource kind {kind} in ResourceDescriptorHeap");
+                return 0;
+            };
+
+            set_heap_binding(
+                &mut (*vk_binding).buffer_binding,
+                SET_RESOURCE_HEAP,
+                heap_binding as u32,
+            );
+            (*vk_binding).counter_binding = std::mem::zeroed();
+            (*vk_binding).offset_binding = std::mem::zeroed();
+            ctx.slots.resource_heap = true;
+            return 1;
+        }
 
         if (*d3d_binding).has_counter != 0 {
             eprintln!(

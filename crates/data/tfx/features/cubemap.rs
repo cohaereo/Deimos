@@ -2,7 +2,7 @@ use glam::{Mat4, Vec4};
 use tiger_parse::tiger_type;
 use tiger_pkg::TagHash;
 
-#[tiger_type(id = 0x80807F3C, size = 0x1D8)]
+#[tiger_type(id = 0x80807F3C, size = 0x1E8)]
 #[derive(Debug, Clone)]
 pub struct SCubemapComponent {
     pub unk0: u64,
@@ -34,16 +34,20 @@ pub struct SCubemapComponent {
     pub unk110: Vec4,
     pub unk120: Mat4,
 
+    // 0x160
     pub probes_resolution: [u32; 3],
     pub unk16c: f32,
 
+    // 0x170
     pub unk170: Vec4,
     pub unk180: Vec4,
     pub unk190: Vec4,
     pub unk1a0: [u64; 2],
 
-    pub unk1b0: u32,
-    pub unk1b4: TagHash,
+    // 0x1b0
+    pub unk1b0: u64,
+    pub unk1b8: u32,
+    pub unk1bc: TagHash,
     pub texture_cube_specular_ibl: TagHash,
     pub texture_cube_alpha: TagHash,
     pub texture_voxel_diffuse: TagHash,

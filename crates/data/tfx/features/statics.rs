@@ -32,15 +32,17 @@ pub struct SStaticMesh {
 }
 
 #[derive(Debug)]
-#[tiger_type(id = 0x80808620, size = 0x60)]
+#[tiger_type(id = 0x80808620, size = 0x70)]
 pub struct SStaticMeshData {
     pub file_size: u64,
     pub mesh_groups: Vec<SStaticMeshGroup>,
+    pub unk18: [u16; 8],
+    pub unk28: u64,
     pub parts: Vec<SStaticMeshPart>,
     pub buffers: Vec<(TagHash, TagHash, TagHash, TagHash)>,
     pub unk38: u32,
 
-    #[tiger(offset = 0x40)]
+    #[tiger(offset = 0x50)]
     pub mesh_offset: glam::Vec3,
     pub mesh_scale: f32,
     pub texture_coordinate_scale: f32,
@@ -85,8 +87,8 @@ pub struct SStaticMeshInstances {
     pub occlusion_bounds: TagRef<SOcclusionBounds>,
     #[tiger(offset = 0x40)]
     pub transforms: Vec<SStaticInstanceTransform>,
-    pub unk50: u64,
-    pub unk58: [u64; 4],
+    pub unk50: Vec<u32>,
+    pub unk60: [u64; 3],
     pub statics: Vec<TagHash>,
     pub instance_groups: Vec<SStaticMeshInstanceGroup>,
     pub vertex_ao_identifier: u64,

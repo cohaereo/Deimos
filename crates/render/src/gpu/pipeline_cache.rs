@@ -19,7 +19,13 @@ pub const SET_BASE_HULL: u32 = SETS_PER_STAGE * 3;
 pub const SET_BASE_DOMAIN: u32 = SETS_PER_STAGE * 4;
 pub const SET_BASE_COMPUTE: u32 = SETS_PER_STAGE * 5;
 
-const TOTAL_SETS: usize = 8;
+pub const STAGE_SETS: usize = 8;
+pub const TOTAL_SETS: usize = STAGE_SETS + 2;
+
+const _: () = {
+    assert!(dxil2spirv::SET_RESOURCE_HEAP as usize == STAGE_SETS);
+    assert!(dxil2spirv::SET_SAMPLER_HEAP as usize == STAGE_SETS + 1);
+};
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 pub struct PipelineKey {
@@ -68,6 +74,7 @@ pub struct PipelineCache {
     compute_pipelines: HashMap<TagHash, vk::Pipeline>,
 
     empty_layout: vk::DescriptorSetLayout,
+    heap_layouts: [vk::DescriptorSetLayout; 2],
 
     device: ash::Device,
     descriptor_buffer: descriptor_buffer::Device,
@@ -89,6 +96,8 @@ impl PipelineCache {
             )
         }
         .expect("Failed to create empty descriptor set layout");
+        let heap_layouts = crate::gpu::bindless::create_heap_set_layouts(&device)
+            .expect("Failed to create bindless heap set layouts");
 
         Self {
             render_states: RenderStates::new(&device).expect("Failed to load render states"),
@@ -99,6 +108,7 @@ impl PipelineCache {
             compute_layouts: HashMap::default(),
             compute_pipelines: HashMap::default(),
             empty_layout,
+            heap_layouts,
             #[cfg(debug_assertions)]
             debug_loader: debug_utils::Device::new(instance, &device),
             device,
@@ -112,6 +122,11 @@ impl PipelineCache {
 
     pub fn shader_info_compute(&mut self, hash: TagHash) -> anyhow::Result<ShaderInfo> {
         self.load_bytecode(hash, SET_BASE_VERTEX)
+    }
+
+    /// Set layouts of [`dxil2spirv::SET_RESOURCE_HEAP`] and [`dxil2spirv::SET_SAMPLER_HEAP`]
+    pub const fn heap_layouts(&self) -> [vk::DescriptorSetLayout; 2] {
+        self.heap_layouts
     }
 
     pub fn register_builtin_shader_module(&mut self, hash: TagHash, data: &'static [u8]) {
@@ -135,8 +150,16 @@ impl PipelineCache {
         let ps_sets = self.build_stage_set_layouts(&ps_info.slots, ShaderStage::Pixel)?;
 
         let set_layouts = [
-            vs_sets[0], vs_sets[1], vs_sets[2], vs_sets[3], ps_sets[0], ps_sets[1], ps_sets[2],
+            vs_sets[0],
+            vs_sets[1],
+            vs_sets[2],
+            vs_sets[3],
+            ps_sets[0],
+            ps_sets[1],
+            ps_sets[2],
             ps_sets[3],
+            self.heap_layouts[0],
+            self.heap_layouts[1],
         ];
         let set_slots = [
             Some(&vs_info.slots),
@@ -147,6 +170,8 @@ impl PipelineCache {
             Some(&ps_info.slots),
             Some(&ps_info.slots),
             Some(&ps_info.slots),
+            None,
+            None,
         ];
 
         let layout = self.complete_layout(set_layouts, set_slots)?;
@@ -224,12 +249,16 @@ impl PipelineCache {
             self.empty_layout,
             self.empty_layout,
             self.empty_layout,
+            self.heap_layouts[0],
+            self.heap_layouts[1],
         ];
         let set_slots = [
             Some(&info.slots),
             Some(&info.slots),
             Some(&info.slots),
             Some(&info.slots),
+            None,
+            None,
             None,
             None,
             None,

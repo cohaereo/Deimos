@@ -17,10 +17,10 @@ pub struct SExpression {
 #[derive(Debug, Clone)]
 #[tiger_type(id = 0x80809F51, size = 0x3F8)]
 pub struct SSequence {
-    #[tiger(offset = 0x200)]
+    #[tiger(offset = 0x220)]
     pub m_flow_nodes: Vec<SSequenceNode>,
     pub m_work_nodes: Vec<SSequenceNode>,
-    #[tiger(offset = 0x230)]
+    #[tiger(offset = 0x250)]
     pub m_channel_providers: Vec<SSequenceChannelProvider>,
 }
 

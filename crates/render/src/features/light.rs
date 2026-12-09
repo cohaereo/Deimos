@@ -72,8 +72,8 @@ impl LightRenderer {
             light.technique_volumetrics,
             TagHash::NONE,
             // light.technique_light_probe_apply,
-            light.unk50,
-            light.light_space_transform,
+            light.common.unk80,
+            light.common.light_space_transform,
             None,
             Some(bounds),
         )
@@ -101,8 +101,8 @@ impl LightRenderer {
             light.technique_lighting_apply_shadowing,
             light.technique_volumetrics,
             light.technique_volumetrics_shadowing,
-            light.unk50,
-            light.light_space_transform,
+            light.common.unk80,
+            light.common.light_space_transform,
             Some(shadow_camera),
             None,
         )
@@ -286,10 +286,10 @@ impl FeatureRenderer for LightRenderer {
                 unkc0: local_to_world_relative,
 
                 unk140: self.unk50,
-                unk150: 1.0,
-                unk154: 1.0,
-                unk158: 1.0,
-                unk160: 1.0,
+                unk180: 1.0,
+                unk184: 1.0,
+                unk188: 1.0,
+                unk190: 1.0,
 
                 ..Default::default()
             }));
@@ -368,7 +368,7 @@ impl FeatureRenderer for LightRenderer {
                     resolution_width: depth.resolution().0 as f32,
                     resolution_height: depth.resolution().1 as f32,
                     unkc0: self.shadowmap_projection * transform_relative,
-                    unk180: 1.0,
+                    unk190: 1.0,
                     ..*existing_shadowmap
                 }
                 .into(),

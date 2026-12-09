@@ -4,7 +4,7 @@ use deimos_data::tfx::{ExternIndex, SDynamicCore, STechnique, scope::SScope};
 use deimos_render::tfx::expression_vm::opcodes::{Opcode, OpcodeIterator, pascal_to_snake};
 use itertools::Itertools;
 use tiger_parse::{PackageManagerExt, TigerReadable};
-use tiger_pkg::package_manager;
+use tiger_pkg::{TagHash, package_manager};
 
 fn main() -> anyhow::Result<()> {
     deimos_core::initialize_package_manager(std::env::args().nth(1).as_deref())?;
@@ -23,13 +23,13 @@ fn main() -> anyhow::Result<()> {
     let mut global_channels = [0u8; 256];
     let mut unk5e = [0u8; 256];
 
-    let mut process_constants = |dc: &SDynamicCore| {
+    let mut process_constants = |dc: &SDynamicCore, tag: TagHash| {
         for op in OpcodeIterator::new(&dc.bytecode) {
             let (op, args) = match op {
                 Ok(o) => o,
                 Err(e) => {
                     eprintln!(
-                        "Failed to parse opcode in dynamic constants, fields may be missing: {e} ({:02X?})",
+                        "Failed to parse opcode in dynamic constants for tag {tag}, fields may be missing: {e} ({:02X?})",
                         dc.bytecode
                     );
                     break;
@@ -92,7 +92,7 @@ fn main() -> anyhow::Result<()> {
             continue;
         };
         for (s, _) in scope.iter_stages() {
-            process_constants(&s.core);
+            process_constants(&s.core, t);
         }
     }
 
@@ -102,7 +102,7 @@ fn main() -> anyhow::Result<()> {
             continue;
         };
         for (_, s) in technique.all_shaders() {
-            process_constants(&s.core);
+            process_constants(&s.core, t);
         }
     }
 

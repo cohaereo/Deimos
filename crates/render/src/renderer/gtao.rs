@@ -8,6 +8,7 @@ use crate::{
     gpu::{
         Gpu,
         alloc::{AllocCategory, ImageAllocDesc, image::Image},
+        bindless::HeapViewDesc,
         command_buffer::{IMAGE_STATE_COMPUTE_READ, IMAGE_STATE_COMPUTE_STORAGE},
         command_list::CommandList,
         render_target::RenderTarget,
@@ -51,8 +52,8 @@ fn create_view(
     base_mip: u32,
     level_count: u32,
 ) -> anyhow::Result<vk::ImageView> {
-    unsafe {
-        Ok(gpu.create_image_view(
+    let view = unsafe {
+        gpu.create_image_view(
             &vk::ImageViewCreateInfo::default()
                 .image(image)
                 .view_type(vk::ImageViewType::TYPE_2D)
@@ -65,8 +66,13 @@ fn create_view(
                         .layer_count(1),
                 ),
             None,
-        )?)
-    }
+        )?
+    };
+    gpu.register_bindless_view(
+        view,
+        HeapViewDesc::new(vk::ImageViewType::TYPE_2D).with_storage(true),
+    );
+    Ok(view)
 }
 
 pub struct GtaoRenderer {
@@ -335,5 +341,19 @@ impl GtaoRenderer {
         cmd.draw(0..4, 0..1);
 
         Ok(())
+    }
+}
+
+impl Drop for GtaoRenderer {
+    fn drop(&mut self) {
+        // TODO(cohae): The views are never destroyed
+        let gpu = &self.parent.gpu;
+        for &view in self
+            .depth_mip_views
+            .iter()
+            .chain([&self.depth_full_view, &self.working_ao_uav])
+        {
+            gpu.release_bindless_view(view);
+        }
     }
 }

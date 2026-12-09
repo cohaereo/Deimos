@@ -11,7 +11,7 @@ use glam::{Mat3, Mat4, Quat, Vec3, Vec4, Vec4Swizzles};
 use crate::{
     asset::{Handle, index_buffer::IndexBuffer, texture::Texture, vertex_buffer::VertexBuffer},
     features::dynamic_model::DynamicObjectData,
-    gpu::command_list::ConstantBufferView,
+    gpu::{bindless::FALLBACK_SLOT, command_list::ConstantBufferView},
     renderer::{
         Renderer,
         packet::{RenderPerFrameNode, RenderPerViewNode},
@@ -142,6 +142,21 @@ impl FeatureRenderer for CubemapRenderer {
         let scale = self.cubemap.volume_extents.xyz() / 0.5;
         let bias = scale - Vec3::ONE;
 
+        let specular_ibl_bindless_index = self
+            .texture_cubemap_specular
+            .get_ref(|t| cmd.gpu().bindless().sampled_image_index(cmd.gpu(), t.view))
+            .unwrap_or(FALLBACK_SLOT);
+
+        let sky_alpha_bindless_index = self
+            .texture_cubemap_alpha
+            .get_ref(|t| cmd.gpu().bindless().sampled_image_index(cmd.gpu(), t.view))
+            .unwrap_or(FALLBACK_SLOT);
+
+        let voxel_probes_bindless_index = self
+            .texture_voxel_diffuse
+            .get_ref(|t| cmd.gpu().bindless().sampled_image_index(cmd.gpu(), t.view))
+            .unwrap_or(FALLBACK_SLOT);
+
         let [probe_res_x, probe_res_y, probe_res_z] = self.cubemap.probes_resolution;
         let grid = Vec3::new(probe_res_x as f32, probe_res_y as f32, probe_res_z as f32);
         let constants = CubemapPixelConstants {
@@ -149,6 +164,25 @@ impl FeatureRenderer for CubemapRenderer {
             fade_pos: scale.extend(0.075),
             fade_neg_bias: bias.extend(20.0),
             fade_pos_bias: bias.extend(8.5),
+
+            specular_ibl_bindless_index: Vec4::new(
+                f32::from_bits(specular_ibl_bindless_index),
+                0.0,
+                0.0,
+                0.0,
+            ),
+            sky_alpha_bindless_index: Vec4::new(
+                f32::from_bits(sky_alpha_bindless_index),
+                0.0,
+                0.0,
+                0.0,
+            ),
+            voxel_probes_bindless_index: Vec4::new(
+                f32::from_bits(voxel_probes_bindless_index),
+                0.0,
+                0.0,
+                0.0,
+            ),
 
             ..CubemapPixelConstants::new(local_to_world, rotation, grid)
         };
@@ -249,6 +283,13 @@ pub struct CubemapPixelConstants {
     pub unk25: Vec4,
     pub unk26: Vec4,
     pub unk27: Vec4,
+    pub unk28: Vec4,
+    /// x = cubemap texture bindless index
+    pub specular_ibl_bindless_index: Vec4,
+    /// x = sky alpha cubemap texture bindless index
+    pub sky_alpha_bindless_index: Vec4,
+    /// x = diffuse probes bindless index
+    pub voxel_probes_bindless_index: Vec4,
 }
 
 impl CubemapPixelConstants {
@@ -297,6 +338,10 @@ impl CubemapPixelConstants {
             unk25: Vec4::ZERO,
             unk26: Vec4::ZERO,
             unk27: Vec4::ZERO,
+            unk28: Vec4::ZERO,
+            specular_ibl_bindless_index: Vec4::ZERO,
+            sky_alpha_bindless_index: Vec4::ZERO,
+            voxel_probes_bindless_index: Vec4::ZERO,
         }
     }
 }

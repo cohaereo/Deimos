@@ -12,20 +12,28 @@ use super::opcodes::Opcode;
 #[derive(Default, Debug)]
 pub struct DecompilationResult {
     pub textures: Vec<(usize, ShaderStage, String)>,
-    pub samplers: Vec<(usize, ShaderStage, String)>,
+    pub textures_bindless: Vec<(usize, ShaderStage, String)>,
+    pub samplers_bindless: Vec<(usize, String)>,
     pub uavs: Vec<(usize, ShaderStage, String)>,
+    pub uavs_bindless: Vec<(usize, String)>,
     pub cb_expressions: Vec<(usize, String, bool)>,
 }
 
 impl DecompilationResult {
     fn process_all_tags(&mut self, strip: bool) {
-        for (_slot, _stage, expr) in &mut self.samplers {
+        for (_slot, expr) in &mut self.samplers_bindless {
+            *expr = Self::process_ansi_tags(expr, strip);
+        }
+        for (_slot, _stage, expr) in &mut self.textures_bindless {
             *expr = Self::process_ansi_tags(expr, strip);
         }
         for (_slot, _stage, expr) in &mut self.textures {
             *expr = Self::process_ansi_tags(expr, strip);
         }
         for (_slot, _stage, expr) in &mut self.uavs {
+            *expr = Self::process_ansi_tags(expr, strip);
+        }
+        for (_slot, expr) in &mut self.uavs_bindless {
             *expr = Self::process_ansi_tags(expr, strip);
         }
         for (_slot, expr, _is_float4x4) in &mut self.cb_expressions {
@@ -39,7 +47,6 @@ impl DecompilationResult {
         const YELLOW: &str = "\x1b[38;2;250;200;100m";
         const ORANGE: &str = "\x1b[38;2;230;144;100m";
         // const GREEN: &str = "\x1b[32m";
-        // rgb 200 130 255
         const MAGENTA: &str = "\x1b[38;2;200;130;255m";
         const CYAN: &str = "\x1b[38;2;90;200;255m";
         let tags = [
@@ -73,10 +80,33 @@ impl DecompilationResult {
     pub fn pretty_print(&self) -> String {
         let mut r = String::new();
 
-        if !self.samplers.is_empty() {
-            r.push_str("// Samplers\n");
-            for (slot, _stage, expr) in &self.samplers {
-                r.push_str(&format!("SamplerState s{slot} = {expr};\n"));
+        if !self.samplers_bindless.is_empty() {
+            r.push_str("// Samplers (bindless)\n");
+            for (slot, expr) in &self.samplers_bindless {
+                r.push_str(&format!("bindless SamplerState cb[{slot}] = {expr};\n"));
+            }
+        }
+
+        if !self.textures_bindless.is_empty() {
+            r.push_str("\n// Textures (bindless)\n");
+            for (slot, _stage, expr) in &self.textures_bindless {
+                r.push_str(&format!("bindless Texture<float4> cb[{slot}] = {expr};\n"));
+            }
+        }
+
+        if !self.uavs_bindless.is_empty() {
+            r.push_str("\n// UAVs (bindless)\n");
+            for (slot, expr) in &self.uavs_bindless {
+                r.push_str(&format!(
+                    "bindless RWTexture<float4> cb[{slot}] = {expr};\n"
+                ));
+            }
+        }
+
+        if !self.uavs_bindless.is_empty() {
+            r.push_str("\n// UAVs\n");
+            for (slot, _stage, expr) in &self.uavs {
+                r.push_str(&format!("RWTexture<float4> t{slot} = {expr};\n"));
             }
         }
 
@@ -84,13 +114,6 @@ impl DecompilationResult {
             r.push_str("\n// Textures\n");
             for (slot, _stage, expr) in &self.textures {
                 r.push_str(&format!("Texture<float4> t{slot} = {expr};\n"));
-            }
-        }
-
-        if !self.uavs.is_empty() {
-            r.push_str("\n// UAVs\n");
-            for (slot, _stage, expr) in &self.uavs {
-                r.push_str(&format!("RWTexture<float4> t{slot} = {expr};\n"));
             }
         }
 
@@ -314,13 +337,13 @@ impl<'a> DecompilerState<'a> {
                     set_top!(format!("<fun>lerp<reset>({x}, {y}, {s})"));
                 }
                 Opcode::LerpConstant => {
-                    let constant_start = ptr[1];
+                    let constant_start = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
                     ensure!(
-                        (constant_start + 1) < constants.len() as u8,
+                        (constant_start + 1) < constants.len(),
                         "Invalid constant index"
                     );
-                    let a = get_constant(constant_start as usize).context("lerp_const")?;
-                    let b = get_constant((constant_start + 1) as usize).context("lerp_const")?;
+                    let a = get_constant(constant_start).context("lerp_const")?;
+                    let b = get_constant(constant_start + 1).context("lerp_const")?;
                     let t = cached_top;
 
                     cached_top = format!("<fun>lerp<reset>({a}, {b}, {t})");
@@ -519,13 +542,33 @@ impl<'a> DecompilerState<'a> {
                     cached_top = self.pop_top();
                     result.textures.push((slot as usize, shader_stage, v));
                 }
-                Opcode::PopSamplerState => {
-                    let shader_stage = ShaderStage::from_index(ptr[1] >> 5)
-                        .context("Invalid shader stage value")?;
-                    let slot = ptr[1] & 0x1F;
+                Opcode::PopBufferBindless => {
+                    let shader_stage =
+                        ShaderStage::from_index(ptr[1]).context("Invalid shader stage value")?;
+                    let bindless_index_slot = u16::from_le_bytes([ptr[2], ptr[3]]);
                     let v = cached_top;
                     cached_top = self.pop_top();
-                    result.samplers.push((slot as usize, shader_stage, v));
+                    result
+                        .textures_bindless
+                        .push((bindless_index_slot as usize, shader_stage, v));
+                }
+                Opcode::PopTextureViewBindless => {
+                    let shader_stage =
+                        ShaderStage::from_index(ptr[1]).context("Invalid shader stage value")?;
+                    let bindless_index_slot = u16::from_le_bytes([ptr[2], ptr[3]]);
+                    let v = cached_top;
+                    cached_top = self.pop_top();
+                    result
+                        .textures_bindless
+                        .push((bindless_index_slot as usize, shader_stage, v));
+                }
+                Opcode::PopSamplerStateBindless => {
+                    let bindless_index_slot = u16::from_le_bytes([ptr[1], ptr[2]]);
+                    let v = cached_top;
+                    cached_top = self.pop_top();
+                    result
+                        .samplers_bindless
+                        .push((bindless_index_slot as usize, v));
                 }
                 Opcode::PopUav => {
                     let shader_stage = ShaderStage::from_index(ptr[1] >> 5)
@@ -535,10 +578,22 @@ impl<'a> DecompilerState<'a> {
                     cached_top = self.pop_top();
                     result.uavs.push((slot as usize, shader_stage, v));
                 }
-                Opcode::PushSamplerState => {
-                    let index = ptr[1];
+                Opcode::PopUavBindless => {
+                    let unk0 = ptr[1];
+                    let bindless_index_slot = u16::from_le_bytes([ptr[2], ptr[3]]);
+                    let v = cached_top;
+                    cached_top = self.pop_top();
+                    result.uavs_bindless.push((bindless_index_slot as usize, v));
+                }
+                Opcode::PushSamplerStateResource => {
+                    let index = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
 
-                    cached_top = self.push(format!("samplers[{index}]"))?;
+                    cached_top = self.push(format!("resources[{index}]"))?;
+                }
+                Opcode::PushTextureResource => {
+                    let index = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
+
+                    cached_top = self.push(format!("resources[{index}]"))?;
                 }
                 Opcode::PushExternInputFloat => {
                     let extern_id = ExternIndex::try_from(ptr[1])
@@ -676,14 +731,19 @@ impl<'a> DecompilerState<'a> {
                     );
                 }
                 Opcode::Push0x5eChannelVector => {
-                    let channel = ptr[1];
+                    let channel = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
+
                     cached_top = self.push(format!("unk5e_channels[{channel}]"))?;
                 }
-                Opcode::PushTexTilingParams => {
-                    let unk1 = ptr[1];
-                    let unk2 = ptr[2];
-                    cached_top = self.push(format!("tex_tiling_params(0x{unk1:X}, 0x{unk2:X})"))?;
+                Opcode::Unknown0x67 => {
+                    // ???
+                    warn!("Stubbed: Unknown0x67. (input=texture output=nothing/???)");
                 }
+                // Opcode::PushTexTilingParams => {
+                //     let unk1 = ptr[1];
+                //     let unk2 = ptr[2];
+                //     cached_top = self.push(format!("tex_tiling_params(0x{unk1:X}, 0x{unk2:X})"))?;
+                // }
                 u => {
                     anyhow::bail!("Unimplemented opcode: {u:?} / 0x{:X}", ptr[0]);
                 }

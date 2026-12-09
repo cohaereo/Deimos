@@ -165,9 +165,10 @@ bitflags::bitflags! {
         const WATER_REFLECTION                  = 1 << RenderStage::WaterReflection as u32;
         const POSTPROCESS_TRANSPARENT_STENCIL   = 1 << RenderStage::PostprocessTransparentStencil as u32;
         const IMPULSE                           = 1 << RenderStage::Impulse as u32;
+        const IMPULSE_GENERIC_MASKS             = 1 << RenderStage::ImpulseGenericMasks as u32;
         const RETICLE                           = 1 << RenderStage::Reticle as u32;
         const WATER_RIPPLES                     = 1 << RenderStage::WaterRipples as u32;
-        const MASK_SUN_LIGHT                    = 1 << RenderStage::MaskSunLight as u32;
+        const LATE_STENCIL_MODIFY               = 1 << RenderStage::LateStencilModify as u32;
         const VOLUMETRICS                       = 1 << RenderStage::Volumetrics as u32;
         const CUBEMAPS                          = 1 << RenderStage::Cubemaps as u32;
         const POSTPROCESS_SCREEN                = 1 << RenderStage::PostprocessScreen as u32;
@@ -188,7 +189,6 @@ bitflags::bitflags! {
             Self::POSTPROCESS_TRANSPARENT_STENCIL.bits() |
             Self::RETICLE.bits() |
             Self::WATER_RIPPLES.bits() |
-            Self::MASK_SUN_LIGHT.bits() |
             Self::VOLUMETRICS.bits() |
             Self::CUBEMAPS.bits();
 

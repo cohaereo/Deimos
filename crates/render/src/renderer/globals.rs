@@ -106,7 +106,7 @@ macro_rules! tfx_global_scopes {
     ($($name:ident),*) => {
         pub struct GlobalScopes {
             $(
-                pub $name: Box<Scope>,
+                pub $name: Arc<Scope>,
             )*
         }
 
@@ -116,7 +116,7 @@ macro_rules! tfx_global_scopes {
 
                 Self {
                     $(
-                        $name: Box::new(Scope::load(
+                        $name: Arc::new(Scope::load(
                             gpu,
                             asset_manager,
                             *scopes.get(stringify!($name))
@@ -133,11 +133,10 @@ macro_rules! tfx_global_scopes {
 tfx_global_scopes! {
     frame, view, rigid_model, editor_mesh, editor_terrain,
     cui_view, cui_object, skinning, speedtree, chunk_model,
-    decal, instances, speedtree_lod_drawcall_data, transparent,
-    transparent_advanced, sdsm_bias_and_scale_textures, terrain,
-    postprocess, cui_bitmap, cui_standard, ui_font, cui_hud,
-    particle_transforms, particle_location_metadata, cubemap_volume,
-    gear_plated_textures, generic_array, player_centered_cascaded_grid
+    decal, transparent, transparent_advanced, terrain, postprocess,
+    cui_bitmap, cui_standard, ui_font, cui_hud, particle_transforms,
+    particle_location_metadata, cubemap_volume, gear_plated_textures,
+    generic_array, player_centered_cascaded_grid
 }
 
 macro_rules! tfx_global_pipelines {

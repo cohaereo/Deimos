@@ -27,29 +27,32 @@ extern_struct! {
         0xC8 => specular_lobe_3d_lookup: TextureView,
         0xD0 => specular_tint_lookup: TextureView,
         0xD8 => iridescence_lookup: TextureView,
-        0xE0 => unke0: Vec4,
+        0xE0 => unke0: TextureView,
+        0xF0 => unkf0: Vec4,
 
-        0x160 => wind_unk160: Vec4 > default(vec4(0.1, 0.1, 0.1, 1.0)),
-        0x170 => unk170: Vec4,
-        0x180 => wind_unk180: Vec4 > default(vec4(0.1, 0.1, 0.1, 0.0)),
-        0x190 => unk190: Vec4,
-        0x1A0 => unk1a0: Vec4,
+        0x170 => wind_unk160: Vec4 > default(vec4(0.1, 0.1, 0.1, 1.0)),
+        0x180 => unk170: Vec4,
+        0x190 => wind_unk180: Vec4 > default(vec4(0.1, 0.1, 0.1, 0.0)),
+        0x1A0 => unk190: Vec4,
+        0x1B0 => unk1a0: Vec4,
 
         // When not zero, causes a weird noise pattern on cutout textures
-        0x1B0 => unk1b0: Vec4 > default(Vec4::W),
-        0x1C0 => unk1c0: Vec4 > default(Vec4::Z),
-        0x1E0 => unk1d0: Vec4 > default(Vec4::ZERO),
+        0x1C0 => unk1b0: Vec4 > default(Vec4::W),
+        0x1D0 => unk1c0: Vec4 > default(Vec4::Z),
+        0x200 => unk1d0: Vec4 > default(Vec4::ZERO),
 
-        0x1F0 => unk1f0: Vec4,
-        0x210 => unk210: Vec4,
-        0x220 => unk220: TextureView,
-        0x228 => unk228: TextureView,
-        0x230 => unk230: TextureView,
-        0x240 => unk240: Vec4,
-        0x250 => unk250: Vec4 > default(vec4(1.0, 0.0, 1.0, 0.0)),
-        0x260 => unk260: Vec4 > default(vec4(0.0, 3.00, 10.0, 0.0)), // Setting x to non-zero caps specular intensity
-        0x270 => unk270: Vec4,
-        0x280 => unk280: Vec4 > default(Vec4::ONE),
+        0x210 => unk1f0: Vec4,
+        0x230 => unk210: Vec4,
+        0x240 => unk220: TextureView,
+        0x248 => unk228: TextureView,
+        0x250 => unk230: TextureView,
+        0x260 => unk240: Vec4,
+        0x270 => unk250: Vec4 > default(vec4(1.0, 0.0, 1.0, 0.0)),
+        0x280 => unk260: Vec4 > default(vec4(0.0, 3.00, 10.0, 0.0)), // Setting x to non-zero caps specular intensity
+        0x290 => unk270: Vec4,
+        0x2A0 => unk280: Vec4 > default(Vec4::ONE),
+        0x2B8 => unk2b8: TextureView,
+        0x2C0 => unk2c0: Vec4,
     }
 }
 
@@ -205,10 +208,13 @@ extern_struct! {
         0x120 => unk120: Vec4 > default(Vec4::W),
         0x130 => unk130: Vec4 > default(Vec4::W),
         0x140 => unk140: Vec4,
-        0x150 => unk150: f32,
-        0x154 => unk154: f32 > default(7500.0),
-        0x158 => unk158: f32,
-        0x160 => unk160: f32,
+        0x150 => unk150: Vec4,
+        0x160 => unk160: Vec4,
+        0x170 => unk170: Vec4,
+        0x180 => unk180: f32,
+        0x184 => unk184: f32 > default(7500.0),
+        0x188 => unk188: f32,
+        0x190 => unk190: f32,
     }
 }
 
@@ -250,7 +256,7 @@ extern_struct! {
         0xB0 => unkb0: Vec4 > default(Vec4::new(0.0, 0.0, 1.0, 1.0)),
         0xC0 => unkc0: Mat4,
         0x100 => unk100: Mat4,
-        0x180 => unk180: f32 > default(2.0),
+        0x190 => unk190: f32 > default(2.0),
     }
 }
 
@@ -1125,6 +1131,8 @@ extern_struct! {
         0x60 => unk60: Vec4,
         // cohae: zero = color, one = white???
         0x70 => unk70: Vec4 > default(Vec4::ZERO),
+        0x80 => unk80: TextureView,
+        0x88 => unk88: f32 > default(0.0),
     }
 }
 

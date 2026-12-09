@@ -62,7 +62,6 @@ extern_container! {
         debug_shader: DebugShader,
         minmax_depth: MinmaxDepth,
         sdsm_bias_and_scale: SdsmBiasAndScale,
-        sdsm_bias_and_scale_textures: SdsmBiasAndScaleTextures,
         compute_shadow_map_data: ComputeShadowMapData,
         compute_local_light_shadow_map_data: ComputeLocalLightShadowMapData,
         bilateral_upsample: BilateralUpsample,

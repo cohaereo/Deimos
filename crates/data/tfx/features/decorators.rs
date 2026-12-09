@@ -4,7 +4,7 @@ use tiger_pkg::TagHash;
 
 use crate::{
     tag::{OptionalTagRef, TagRef},
-    tfx::{common::SOcclusionBounds, geometry::AxisAlignedBBox},
+    tfx::geometry::AxisAlignedBBox,
 };
 
 #[derive(Clone, Debug)]
@@ -16,8 +16,9 @@ pub struct SDecorator {
     pub unk28: Vec<u32>,
     pub unk38: Vec<u32>,
     pub unk48: TagRef<SUnk80807170>,
-    pub unk4c: TagRef<SOcclusionBounds>,
-    pub unk50: Vec<u32>,
+    pub unk4c: u32,
+    // pub unk4c: TagRef<SOcclusionBounds>, // Removed in 1.3
+    pub unk50: Vec<AxisAlignedBBox>,
     pub unk60: [u32; 4],
     pub bounds: AxisAlignedBBox,
 }
@@ -27,9 +28,7 @@ pub struct SDecorator {
 pub struct SUnk80807170 {
     pub file_size: u64,
     pub unk8: u32,
-    pub unkc: TagHash, // Vertex buffer data? (as opposed to a header)
-    pub unk10: u32,
-    pub unk14: TagRef<SUnk8080716B>,
+    pub unkc: TagRef<SUnk8080716B>,
     pub instance_buffer: TagHash,
     pub instance_data: TagRef<SDecoratorInstanceData>,
 }
@@ -44,8 +43,8 @@ pub struct SDecoratorInstanceData {
 #[derive(Clone, Debug)]
 #[tiger_type(id = 0x80808590)]
 pub struct SDecoratorInstanceElement {
-    /// Normalized position
-    pub position: [u16; 3],
+    /// SNORM16 position (xyz) and uniform scale (w)
+    pub position_scale: [i16; 4],
     /// Rotation represented as an 8-bit quaternion
     pub rotation: [u8; 4],
     /// RGBA color

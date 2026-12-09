@@ -69,6 +69,27 @@ impl Scope {
         }
     }
 
+    pub fn bind_stage_with_overrides(
+        &self,
+        cmd: &mut CommandList,
+        stage: ShaderStage,
+        overrides: &[(u32, u32)],
+    ) {
+        let stage = match stage {
+            ShaderStage::Vertex => &self.stage_vertex,
+            ShaderStage::Pixel => &self.stage_pixel,
+            ShaderStage::Compute => &self.stage_compute,
+            _ => return,
+        };
+        if let Err(e) = stage
+            .core
+            .read()
+            .prepare_with_overrides(cmd, None, overrides)
+        {
+            error!("Failed to prepare scope stage: {}", e);
+        }
+    }
+
     pub const fn all_stages(&self) -> [&ScopeStage; 3] {
         [&self.stage_vertex, &self.stage_pixel, &self.stage_compute]
     }

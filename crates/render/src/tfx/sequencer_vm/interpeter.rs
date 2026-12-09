@@ -357,27 +357,27 @@ impl<'a> InterpreterState<'a> {
                     ));
                 }
                 Opcode::PushConstVec4 => {
-                    let index = ptr[1];
-                    anyhow::ensure!(index < constants.len() as u8, "Invalid constant index");
-                    cached_top = self.push(constants[index as usize])?;
+                    let index = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
+                    anyhow::ensure!(index < constants.len(), "Invalid constant index");
+                    cached_top = self.push(constants[index])?;
                 }
                 Opcode::LerpConstant => {
-                    let constant_start = ptr[1];
+                    let constant_start = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
                     ensure!(
-                        (constant_start + 1) < constants.len() as u8,
+                        (constant_start + 1) < constants.len(),
                         "Invalid constant index"
                     );
-                    let a = constants[constant_start as usize];
-                    let b = constants[(constant_start + 1) as usize];
+                    let a = constants[constant_start];
+                    let b = constants[constant_start + 1];
                     let t = cached_top;
 
                     cached_top = a + t * (b - a);
                     *self.stack_top() = cached_top;
                 }
                 Opcode::Spline4Const => {
-                    let constant_start = ptr[1];
+                    let constant_start = (u16::from_le_bytes([ptr[1], ptr[2]]) & 0x7FFF) as usize;
                     ensure!(
-                        (constant_start + 4) < constants.len() as u8,
+                        (constant_start + 4) < constants.len(),
                         "Invalid constant index"
                     );
 
@@ -387,9 +387,9 @@ impl<'a> InterpreterState<'a> {
                     );
                 }
                 Opcode::Spline8Const => {
-                    let constant_start = ptr[1];
+                    let constant_start = (u16::from_le_bytes([ptr[1], ptr[2]]) & 0x7FFF) as usize;
                     ensure!(
-                        (constant_start + 9) < constants.len() as u8,
+                        (constant_start + 9) < constants.len(),
                         "Invalid constant index"
                     );
 
@@ -400,9 +400,9 @@ impl<'a> InterpreterState<'a> {
                     );
                 }
                 Opcode::Spline8ChainConst => {
-                    let constant_start = ptr[1];
+                    let constant_start = (u16::from_le_bytes([ptr[1], ptr[2]]) & 0x7FFF) as usize;
                     ensure!(
-                        (constant_start + 9) < constants.len() as u8,
+                        (constant_start + 9) < constants.len(),
                         "Invalid constant index"
                     );
 
@@ -417,9 +417,9 @@ impl<'a> InterpreterState<'a> {
                     );
                 }
                 Opcode::Gradient4Const => {
-                    let constant_start = ptr[1];
+                    let constant_start = (u16::from_le_bytes([ptr[1], ptr[2]]) & 0x7FFF) as usize;
                     ensure!(
-                        (constant_start + 5) < constants.len() as u8,
+                        (constant_start + 5) < constants.len(),
                         "Invalid constant index"
                     );
 
@@ -429,9 +429,9 @@ impl<'a> InterpreterState<'a> {
                     );
                 }
                 Opcode::Unknown0x49 => {
-                    let constant_start = ptr[1];
+                    let constant_start = (u16::from_le_bytes([ptr[1], ptr[2]]) & 0x7FFF) as usize;
                     ensure!(
-                        (constant_start + 10) < constants.len() as u8,
+                        (constant_start + 10) < constants.len(),
                         "Invalid constant index"
                     );
 

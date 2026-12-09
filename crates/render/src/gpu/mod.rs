@@ -1,4 +1,5 @@
 pub mod alloc;
+pub mod bindless;
 pub mod buffer;
 pub mod command_buffer;
 pub mod command_list;
@@ -16,7 +17,7 @@ use std::{
     backtrace::{Backtrace, BacktraceStatus},
     ffi::{CStr, c_void},
     sync::{
-        Arc,
+        Arc, OnceLock,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
@@ -42,6 +43,7 @@ use tracing::info;
 use crate::{
     gpu::{
         alloc::{AllocCategory, AllocContext, ImageAllocDesc, image::Image},
+        bindless::{BindlessHeap, HeapViewDesc},
         command_buffer::CommandBuffer,
         descriptor::DescriptorSizes,
         fence::GpuFence,
@@ -131,6 +133,8 @@ pub struct Gpu {
     pub num_expression_cache_bypasses: AtomicUsize,
 
     pub(crate) sampler_cache: Mutex<HashMap<D3D12SamplerDesc, vk::Sampler>>,
+
+    bindless: OnceLock<BindlessHeap>,
 }
 
 unsafe impl Sync for Gpu {}
@@ -279,6 +283,9 @@ impl Gpu {
                     .enabled_features(
                         &vk::PhysicalDeviceFeatures::default()
                             .sampler_anisotropy(true)
+                            .image_cube_array(true)
+                            .shader_sampled_image_array_dynamic_indexing(true)
+                            .shader_storage_image_array_dynamic_indexing(true)
                             .depth_clamp(true)
                             .depth_bias_clamp(true)
                             .fill_mode_non_solid(true)
@@ -296,7 +303,15 @@ impl Gpu {
                             .buffer_device_address(true)
                             .host_query_reset(true)
                             .vulkan_memory_model(true)
-                            .vulkan_memory_model_device_scope(true),
+                            .vulkan_memory_model_device_scope(true)
+                            // SM 6.6 bindless heaps (see `bindless.rs`)
+                            .runtime_descriptor_array(true)
+                            .shader_uniform_texel_buffer_array_dynamic_indexing(true)
+                            .shader_storage_texel_buffer_array_dynamic_indexing(true)
+                            .shader_sampled_image_array_non_uniform_indexing(true)
+                            .shader_storage_image_array_non_uniform_indexing(true)
+                            .shader_uniform_texel_buffer_array_non_uniform_indexing(true)
+                            .shader_storage_texel_buffer_array_non_uniform_indexing(true),
                     )
                     .push_next(
                         &mut vk::PhysicalDeviceVulkan13Features::default()
@@ -464,7 +479,7 @@ impl Gpu {
             .try_into()
             .unwrap_or_else(|_| unreachable!("frame count mismatch"));
 
-        Ok(Self {
+        let gpu = Arc::new(Self {
             pipeline_cache: RwLock::new(PipelineCache::new(
                 &instance,
                 device.clone(),
@@ -519,8 +534,33 @@ impl Gpu {
             num_expression_cache_bypasses: AtomicUsize::new(0),
 
             sampler_cache: Mutex::new(HashMap::default()),
+            bindless: OnceLock::new(),
+        });
+
+        let bindless = BindlessHeap::new(&gpu).context("Failed to create bindless heap")?;
+        if gpu.bindless.set(bindless).is_err() {
+            unreachable!("bindless heap initialized twice");
         }
-        .into())
+
+        Ok(gpu)
+    }
+
+    pub fn bindless(&self) -> &BindlessHeap {
+        self.bindless
+            .get()
+            .expect("bindless heap is initialized in Gpu::new")
+    }
+
+    pub fn register_bindless_view(&self, view: vk::ImageView, desc: HeapViewDesc) {
+        if let Some(bindless) = self.bindless.get() {
+            bindless.register_view(self, view, desc);
+        }
+    }
+
+    pub fn release_bindless_view(&self, view: vk::ImageView) {
+        if let Some(bindless) = self.bindless.get() {
+            bindless.release_view(self, view);
+        }
     }
 
     pub fn swapchain_resolution(&self) -> (u32, u32) {
@@ -671,6 +711,10 @@ impl Gpu {
             )
         }
         .expect("Failed to create null storage image view");
+        self.register_bindless_view(
+            view,
+            HeapViewDesc::new(vk::ImageViewType::TYPE_2D).with_storage(true),
+        );
 
         *lock = Some((image, view));
         view
@@ -826,6 +870,9 @@ impl Gpu {
         frame.begin_frame(&self.device);
 
         self.alloc.collect_garbage();
+        if let Some(bindless) = self.bindless.get() {
+            bindless.collect_garbage(self);
+        }
 
         frame
     }
@@ -888,6 +935,7 @@ impl Gpu {
                 self.in_flight_fences[frame_index],
             )?;
         }
+        self.frame_count.fetch_add(1, Ordering::Relaxed);
 
         drop(upload_cmd);
 

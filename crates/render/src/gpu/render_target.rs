@@ -7,6 +7,7 @@ use gpu_allocator::MemoryLocation;
 use crate::gpu::{
     Gpu,
     alloc::{AllocCategory, ImageAllocDesc, image::Image},
+    bindless::HeapViewDesc,
     command_buffer::IMAGE_STATE_TRANSFER_DST,
 };
 
@@ -103,6 +104,11 @@ impl RenderTarget {
                 None,
             )
         }?;
+        gpu.register_bindless_view(
+            view,
+            HeapViewDesc::new(vk::ImageViewType::TYPE_2D)
+                .with_storage(usage_flags.contains(vk::ImageUsageFlags::STORAGE)),
+        );
 
         Ok(Self {
             gpu: gpu.clone(),
@@ -206,6 +212,7 @@ impl RenderTarget {
 
 impl Drop for RenderTarget {
     fn drop(&mut self) {
+        self.gpu.release_bindless_view(self.view);
         unsafe {
             self.gpu.destroy_image_view(self.view, None);
         }
@@ -312,6 +319,7 @@ impl DepthBuffer {
                 None,
             )
         }?;
+        gpu.register_bindless_view(depth_view, HeapViewDesc::new(vk::ImageViewType::TYPE_2D));
 
         Ok(Self {
             gpu: gpu.clone(),
@@ -406,5 +414,12 @@ impl DepthBuffer {
 
     pub const fn resolution(&self) -> (u32, u32) {
         self.size
+    }
+}
+
+impl Drop for DepthBuffer {
+    fn drop(&mut self) {
+        // TODO(cohae): The views are never destroyed
+        self.gpu.release_bindless_view(self.depth_view);
     }
 }

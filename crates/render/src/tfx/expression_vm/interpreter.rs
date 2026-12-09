@@ -374,27 +374,27 @@ impl<'a> InterpreterState<'a> {
                     );
                 }
                 Opcode::PushConstVec4 => {
-                    let index = ptr[1];
-                    anyhow::ensure!(index < constants.len() as u8, "Invalid constant index");
-                    cached_top = self.push(constants[index as usize])?;
+                    let index = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
+                    anyhow::ensure!(index < constants.len(), "Invalid constant index");
+                    cached_top = self.push(constants[index])?;
                 }
                 Opcode::LerpConstant => {
-                    let constant_start = ptr[1];
+                    let constant_start = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
                     ensure!(
-                        (constant_start + 1) < constants.len() as u8,
+                        (constant_start + 1) < constants.len(),
                         "Invalid constant index"
                     );
-                    let a = constants[constant_start as usize];
-                    let b = constants[(constant_start + 1) as usize];
+                    let a = constants[constant_start];
+                    let b = constants[constant_start + 1];
                     let t = cached_top;
 
                     cached_top = a + t * (b - a);
                     *self.stack_top() = cached_top;
                 }
                 Opcode::Spline4Const => {
-                    let constant_start = ptr[1];
+                    let constant_start = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
                     ensure!(
-                        (constant_start + 4) < constants.len() as u8,
+                        (constant_start + 4) < constants.len(),
                         "Invalid constant index"
                     );
 
@@ -404,9 +404,9 @@ impl<'a> InterpreterState<'a> {
                     );
                 }
                 Opcode::Spline8Const => {
-                    let constant_start = ptr[1];
+                    let constant_start = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
                     ensure!(
-                        (constant_start + 9) < constants.len() as u8,
+                        (constant_start + 9) < constants.len(),
                         "Invalid constant index"
                     );
 
@@ -417,9 +417,9 @@ impl<'a> InterpreterState<'a> {
                     );
                 }
                 Opcode::Spline8ChainConst => {
-                    let constant_start = ptr[1];
+                    let constant_start = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
                     ensure!(
-                        (constant_start + 9) < constants.len() as u8,
+                        (constant_start + 9) < constants.len(),
                         "Invalid constant index"
                     );
 
@@ -434,9 +434,9 @@ impl<'a> InterpreterState<'a> {
                     );
                 }
                 Opcode::Gradient4Const => {
-                    let constant_start = ptr[1];
+                    let constant_start = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
                     ensure!(
-                        (constant_start + 5) < constants.len() as u8,
+                        (constant_start + 5) < constants.len(),
                         "Invalid constant index"
                     );
 
@@ -446,9 +446,9 @@ impl<'a> InterpreterState<'a> {
                     );
                 }
                 Opcode::Unknown0x49 => {
-                    let constant_start = ptr[1];
+                    let constant_start = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
                     ensure!(
-                        (constant_start + 10) < constants.len() as u8,
+                        (constant_start + 10) < constants.len(),
                         "Invalid constant index"
                     );
 
@@ -473,7 +473,7 @@ impl<'a> InterpreterState<'a> {
                         "PopTextureView is not supported (DynamicCore should have stripped it)"
                     );
                 }
-                Opcode::PopSamplerState => {
+                Opcode::PopSamplerStateBindless => {
                     anyhow::bail!(
                         "PopSamplerState is not supported (DynamicCore should have stripped it)"
                     );
@@ -481,7 +481,7 @@ impl<'a> InterpreterState<'a> {
                 Opcode::PopUav => {
                     anyhow::bail!("PopUav is not supported (DynamicCore should have stripped it)");
                 }
-                Opcode::PushSamplerState => {
+                Opcode::PushSamplerStateResource => {
                     anyhow::bail!(
                         "PushSamplerState is not supported (DynamicCore should have stripped it)"
                     );
@@ -614,10 +614,14 @@ impl<'a> InterpreterState<'a> {
                 //     cached_top = self.push(val)?;
                 // }
                 Opcode::PushGlobalChannelVector => {
-                    let channel = ptr[1];
+                    let channel = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
 
+                    debug_assert!(
+                        channel <= 255,
+                        "too many channels for 8 bits, upgrade channel storage"
+                    );
                     let val = if let Some(externs) = self.externs {
-                        externs.get_global_channel(channel)
+                        externs.get_global_channel(channel as u8)
                     } else {
                         Vec4::ONE
                     };
@@ -625,10 +629,15 @@ impl<'a> InterpreterState<'a> {
                     cached_top = self.push(val)?;
                 }
                 Opcode::Push0x5eChannelVector => {
-                    let channel = ptr[1];
+                    let channel = u16::from_le_bytes([ptr[1], ptr[2]]) as usize;
+
+                    debug_assert!(
+                        channel <= 255,
+                        "too many channels for 8 bits, upgrade channel storage"
+                    );
 
                     let val = if let Some(externs) = self.externs {
-                        externs.get_unk5e_channel(channel)
+                        externs.get_unk5e_channel(channel as u8)
                     } else {
                         Vec4::ONE
                     };
@@ -648,28 +657,28 @@ impl<'a> InterpreterState<'a> {
 
                     cached_top = self.push(v)?;
                 }
-                // TODO(cohae): This is a placeholder implementation
-                Opcode::PushTexDimensions
-                | Opcode::PushTexTilingParams
-                | Opcode::PushTexTileLayerCount => {
-                    let fields = ptr[1];
-                    let s0 = (fields >> 6) & 0b11;
-                    let s1 = (fields >> 4) & 0b11;
-                    let s2 = (fields >> 2) & 0b11;
-                    let s3 = fields & 0b11;
+                // // TODO(cohae): This is a placeholder implementation
+                // Opcode::PushTexDimensions
+                // | Opcode::PushTexTilingParams
+                // | Opcode::PushTexTileLayerCount => {
+                //     let fields = ptr[1];
+                //     let s0 = (fields >> 6) & 0b11;
+                //     let s1 = (fields >> 4) & 0b11;
+                //     let s2 = (fields >> 2) & 0b11;
+                //     let s3 = fields & 0b11;
 
-                    let v = Vec4::new(0.250000, 0.250000, 0.250000, 0.062500);
-                    // let v = Vec4::new(0.200000, 0.164103, 0.200000, 0.033333);
+                //     let v = Vec4::new(0.250000, 0.250000, 0.250000, 0.062500);
+                //     // let v = Vec4::new(0.200000, 0.164103, 0.200000, 0.033333);
 
-                    let v2 = v.to_array();
+                //     let v2 = v.to_array();
 
-                    cached_top = self.push(Vec4::new(
-                        v2[s0 as usize],
-                        v2[s1 as usize],
-                        v2[s2 as usize],
-                        v2[s3 as usize],
-                    ))?;
-                }
+                //     cached_top = self.push(Vec4::new(
+                //         v2[s0 as usize],
+                //         v2[s1 as usize],
+                //         v2[s2 as usize],
+                //         v2[s3 as usize],
+                //     ))?;
+                // }
                 // TODO(cohae): figure out what this does
                 Opcode::Unknown0x3D => {
                     let _v0 = cached_top;
@@ -678,6 +687,10 @@ impl<'a> InterpreterState<'a> {
                     cached_top = self.push(v1)?;
 
                     self.stack_pointer -= 2;
+                }
+                // TODO(cohae): figure out what this does
+                Opcode::Unknown0x68 => {
+                    cached_top = self.push(Vec4::ONE)?;
                 }
                 u => {
                     anyhow::bail!(
