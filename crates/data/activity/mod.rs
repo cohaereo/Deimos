@@ -39,11 +39,11 @@ pub struct SActivity {
     pub unk18: ResourcePointer,
     pub destination: WideHash,
 
-    #[tiger(offset = 0x40)]
-    pub unk40: Vec<SUnk80808926>,
-    pub unk50: Vec<SUnk80808924>,
-    pub unk60: TagHash,
-    pub unk64: TagHash,
+    #[tiger(offset = 0x50)]
+    pub unk50: Vec<SUnk80808926>,
+    pub bubbles: Vec<SUnk80808924>,
+    pub unk70: u32,
+    pub unk74: TagHash,
     pub ambient_activity: WideHash,
 }
 

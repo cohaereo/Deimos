@@ -243,7 +243,7 @@ where
 {
     let activity: SActivity = package_manager().read_tag_struct(activity_hash.into())?;
     let activity_map = &activity
-        .unk50
+        .bubbles
         .iter()
         .find(|b| b.bubble_name == bubble_hash)
         .context("Map index out of range")?;

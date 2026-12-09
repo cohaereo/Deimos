@@ -124,6 +124,7 @@ impl ActivityListTab {
             "perimeter" => include_image!("../../../assets/ui/maps/perimeter.png"),
             "marathon_deck_001" => include_image!("../../../assets/ui/maps/cryo_archive.png"),
             "orbit_goliath" => include_image!("../../../assets/ui/maps/orbit.png"),
+            "sanctuary" => include_image!("../../../assets/ui/maps/limbo.png"),
             _ => include_image!("../../../assets/ui/maps/unknown.png"),
         };
 

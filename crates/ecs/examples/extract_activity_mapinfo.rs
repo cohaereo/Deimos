@@ -23,7 +23,7 @@ fn main() -> anyhow::Result<()> {
     deimos_core::initialize_package_manager(None)?;
     let activity: SActivity = package_manager().read_tag_struct(0x80A8FF36)?;
     let mut world = hecs::World::new();
-    let activity_map = &activity.unk50[0];
+    let activity_map = &activity.bubbles[0];
     let map_hash = activity_map.map_references[0];
 
     eprintln!("Loading map {map_hash:?}");

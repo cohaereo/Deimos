@@ -45,7 +45,7 @@ impl ActivityTab {
         let activity = Arc::new(activity);
 
         let mut maps = vec![];
-        for map in &activity.unk50 {
+        for map in &activity.bubbles {
             maps.push(ActivityMap {
                 activity: activity.clone(),
                 index: maps.len(),
@@ -196,7 +196,7 @@ impl ActivityMap {
             let map_index = self.index;
             self.load_task = Task::new(format!("load_activity_map({map_index})"), move || {
                 let mut world = hecs::World::new();
-                let activity_map = &activity.unk50[map_index];
+                let activity_map = &activity.bubbles[map_index];
                 // TODO(cohae): It's possible to have multiple maps per phase (see Tower), how do we handle showing those?
                 let map_hash = activity_map.map_references[0];
 

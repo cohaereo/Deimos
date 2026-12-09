@@ -15,6 +15,7 @@ use anyhow::Context;
 use ash::vk;
 use deimos_data::{
     activity::SDestination,
+    hash::fnv1,
     strings::{SStringReference, StringContainer, StringContainerShared},
     tag::WideHash,
 };
@@ -291,6 +292,7 @@ pub struct SharedData {
     pub investment: Investment,
     pub strings: StringContainerShared,
     pub strings_by_package: HashMap<String, StringContainer>,
+    strings_supplemental: HashMap<u32, String>,
     string_container_cache: RwLock<HashMap<WideHash, StringContainer>>,
 
     pub config: RwLock<AppConfig>,
@@ -298,6 +300,8 @@ pub struct SharedData {
 }
 
 impl SharedData {
+    const SUPPLEMENTARY_STRINGS: &[(&str, &str)] = &[("north", "North"), ("south", "South")];
+
     pub fn new(renderer: Arc<Renderer>) -> anyhow::Result<Self> {
         let mut strings_by_package = HashMap::default();
         for (name, tag) in package_manager().get_named_tags_by_class(SDestination::ID.unwrap()) {
@@ -318,6 +322,10 @@ impl SharedData {
             strings: StringContainer::load_all_global().into(),
             strings_by_package,
             string_container_cache: RwLock::new(HashMap::default()),
+            strings_supplemental: Self::SUPPLEMENTARY_STRINGS
+                .iter()
+                .map(|(k, v)| (fnv1(k), v.to_string()))
+                .collect(),
             config: RwLock::new(AppConfig::default()),
             renderer,
         };
@@ -350,7 +358,10 @@ impl SharedData {
     }
 
     pub fn get_string(&self, hash: u32) -> String {
-        self.strings.get(hash)
+        self.strings
+            .try_get(hash)
+            .or_else(|| self.strings_supplemental.get(&hash).cloned())
+            .unwrap_or_else(|| format!("<missingstr=0x{hash:08X}>"))
     }
 
     pub fn get_string_by_package(&self, package: &str, hash: u32) -> String {
