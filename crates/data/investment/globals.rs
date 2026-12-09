@@ -8,13 +8,13 @@ use crate::{
 #[tiger_type(id = 0x80806408, size = 0xE18)]
 pub struct SInvestmentGlobals {
     pub file_size: u64,
-    #[tiger(offset = 0x6D0)]
+    #[tiger(offset = 0x748)]
     pub items: TagRef<SInvestmentItemTable>,
-    #[tiger(offset = 0x898)]
+    #[tiger(offset = 0x928)]
     pub codex: TagRef<S808029D1>,
-    #[tiger(offset = 0xC70)]
+    #[tiger(offset = 0xD48)]
     pub traits: TagRef<SInvestmentTraitTable>,
-    #[tiger(offset = 0xD00)]
+    #[tiger(offset = 0xDD8)]
     pub string_tables: TagRef<SInvestmentStringTables>,
 }
 
