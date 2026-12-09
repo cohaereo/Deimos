@@ -96,20 +96,22 @@ impl ActivityListTab {
             }
             ui.spacing_mut().item_spacing = Vec2::splat(16.0);
 
-            ui.horizontal_wrapped(|ui| {
-                for a in self
-                    .activities
-                    .iter()
-                    .filter(|a| self.show_ambient || !a.name.ends_with("ambient"))
-                {
-                    if let Some(category_kind) = self.category.kind() && a.kind() != Some(category_kind) {
-                        continue;
-                    }
+            egui::ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for a in self
+                        .activities
+                        .iter()
+                        .filter(|a| self.show_ambient || !a.name.ends_with("ambient"))
+                    {
+                        if let Some(category_kind) = self.category.kind() && a.kind() != Some(category_kind) {
+                            continue;
+                        }
 
-                    if let Some(res) = self.activity_card(ui, a) {
-                        result = res;
+                        if let Some(res) = self.activity_card(ui, a) {
+                            result = res;
+                        }
                     }
-                }
+                });
             });
         });
 
