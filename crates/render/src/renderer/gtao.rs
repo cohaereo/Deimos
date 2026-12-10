@@ -245,7 +245,8 @@ impl GtaoRenderer {
             ext.out_depth_mip4 = self.depth_mip_views[4].into();
             ext.packed_edges = self.working_edges.view().into();
             ext.viewport = pixel_size;
-            ext.depth_linearize = Vec4::new(0.0, 0.325 / near, 0.0, 0.0);
+            let depth_scale = 0.325 / near;
+            ext.depth_linearize = Vec4::new(0.0, depth_scale, 0.0, depth_scale);
             ext.effect_radius = self.settings.radius;
             ext.falloff_range = 0.615;
 
