@@ -398,7 +398,7 @@ impl<'a> InterpreterState<'a> {
                         "Invalid constant index"
                     );
 
-                    let cl = &constants[constant_start as usize..constant_start as usize + 5];
+                    let cl = &constants[constant_start..constant_start + 5];
                     cached_top = super::helpers::bytecode_op_spline4_const(
                         cached_top, cl[0], cl[1], cl[2], cl[3], cl[4],
                     );
@@ -410,7 +410,7 @@ impl<'a> InterpreterState<'a> {
                         "Invalid constant index"
                     );
 
-                    let cl = &constants[constant_start as usize..constant_start as usize + 10];
+                    let cl = &constants[constant_start..constant_start + 10];
                     cached_top = super::helpers::bytecode_op_spline8_const(
                         cached_top, cl[0], cl[1], cl[2], cl[3], cl[4], cl[5], cl[6], cl[7], cl[8],
                         cl[9],
@@ -427,7 +427,7 @@ impl<'a> InterpreterState<'a> {
                     let recursion = self.get(-1)?;
                     self.stack_pointer -= 1;
 
-                    let cl = &constants[constant_start as usize..constant_start as usize + 10];
+                    let cl = &constants[constant_start..constant_start + 10];
                     cached_top = super::helpers::bytecode_op_spline8_chain_const(
                         x, recursion, cl[0], cl[1], cl[2], cl[3], cl[4], cl[5], cl[6], cl[7],
                         cl[8], cl[9],
@@ -440,7 +440,7 @@ impl<'a> InterpreterState<'a> {
                         "Invalid constant index"
                     );
 
-                    let cl = &constants[constant_start as usize..constant_start as usize + 6];
+                    let cl = &constants[constant_start..constant_start + 6];
                     cached_top = super::helpers::bytecode_op_gradient4_const(
                         cached_top, cl[0], cl[1], cl[2], cl[3], cl[4], cl[5],
                     );
@@ -452,7 +452,7 @@ impl<'a> InterpreterState<'a> {
                         "Invalid constant index"
                     );
 
-                    let cl = &constants[constant_start as usize..];
+                    let cl = &constants[constant_start..];
                     set_top!(super::helpers::bytecode_op_unk3b_const(cached_top, cl));
                 }
                 // Push a temporary value onto the stack
@@ -468,23 +468,17 @@ impl<'a> InterpreterState<'a> {
                     self.temp[slot as usize] = cached_top;
                     cached_top = self.pop_top();
                 }
-                Opcode::PopTextureView => {
-                    anyhow::bail!(
-                        "PopTextureView is not supported (DynamicCore should have stripped it)"
-                    );
-                }
-                Opcode::PopSamplerStateBindless => {
-                    anyhow::bail!(
-                        "PopSamplerState is not supported (DynamicCore should have stripped it)"
-                    );
-                }
-                Opcode::PopUav => {
-                    anyhow::bail!("PopUav is not supported (DynamicCore should have stripped it)");
-                }
-                Opcode::PushSamplerStateResource => {
-                    anyhow::bail!(
-                        "PushSamplerState is not supported (DynamicCore should have stripped it)"
-                    );
+
+                u @ (Opcode::PopSamplerStateBindless
+                | Opcode::PopUav
+                | Opcode::PushSamplerStateResource
+                | Opcode::PopTextureViewBindless
+                | Opcode::PopBufferBindless
+                | Opcode::PopUavBindless
+                | Opcode::PushTextureResource
+                | Opcode::Unknown0x67
+                | Opcode::PopTextureView) => {
+                    anyhow::bail!("{u:?} is not supported (DynamicCore should have stripped it)");
                 }
                 Opcode::PushExternInputFloat => {
                     let Some(externs) = self.externs else {

@@ -817,6 +817,7 @@ fn filter_bytecode_assignments(original: &[u8]) -> anyhow::Result<Vec<u8>> {
                 | Opcode::PopUavBindless
                 | Opcode::PopTextureViewBindless
                 | Opcode::PopBufferBindless
+                | Opcode::Unknown0x67
         ) {
             offset += op.size();
             continue;
