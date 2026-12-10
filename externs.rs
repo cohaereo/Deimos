@@ -14,29 +14,33 @@ extern_struct! {
 		0xA0 => unka0: TextureView,
 		0xA8 => unka8: TextureView,
 		0xB0 => unkb0: TextureView,
-		0xC0 => unkc0: TextureView,
+		0xB8 => unkb8: TextureView,
 		0xC8 => unkc8: TextureView,
 		0xD0 => unkd0: TextureView,
 		0xD8 => unkd8: TextureView,
-		0xE0 => unke0: Vec4,
-		0x160 => unk160: Vec4,
+		0xE0 => unke0: TextureView,
+		0xF0 => unkf0: Vec4,
 		0x170 => unk170: Vec4,
 		0x180 => unk180: Vec4,
 		0x190 => unk190: Vec4,
 		0x1A0 => unk1a0: Vec4,
 		0x1B0 => unk1b0: Vec4,
 		0x1C0 => unk1c0: Vec4,
+		0x1D0 => unk1d0: Vec4,
 		0x1E0 => unk1e0: Vec4,
-		0x1F0 => unk1f0: Vec4,
+		0x200 => unk200: Vec4,
 		0x210 => unk210: Vec4,
-		0x220 => unk220: TextureView,
-		0x228 => unk228: TextureView,
-		0x230 => unk230: TextureView,
-		0x240 => unk240: Vec4,
-		0x250 => unk250: Vec4,
+		0x230 => unk230: Vec4,
+		0x240 => unk240: TextureView,
+		0x248 => unk248: TextureView,
+		0x250 => unk250: TextureView,
 		0x260 => unk260: Vec4,
 		0x270 => unk270: Vec4,
 		0x280 => unk280: Vec4,
+		0x290 => unk290: Vec4,
+		0x2A0 => unk2a0: Vec4,
+		0x2B8 => unk2b8: TextureView,
+		0x2C0 => unk2c0: Vec4,
 	}
 }
 
@@ -109,10 +113,13 @@ extern_struct! {
 		0x120 => unk120: Vec4,
 		0x130 => unk130: Vec4,
 		0x140 => unk140: Vec4,
-		0x150 => unk150: f32,
-		0x154 => unk154: f32,
-		0x158 => unk158: f32,
-		0x160 => unk160: f32,
+		0x150 => unk150: Vec4,
+		0x160 => unk160: Vec4,
+		0x170 => unk170: Vec4,
+		0x180 => unk180: f32,
+		0x184 => unk184: f32,
+		0x188 => unk188: f32,
+		0x190 => unk190: f32,
 	}
 }
 
@@ -154,7 +161,7 @@ extern_struct! {
 		0xB0 => unkb0: Vec4,
 		0xC0 => unkc0: Mat4,
 		0x100 => unk100: Mat4,
-		0x180 => unk180: f32,
+		0x190 => unk190: f32,
 	}
 }
 
@@ -292,8 +299,9 @@ extern_struct! {
 		0x70 => unk70: Vec4,
 		0x80 => unk80: Vec4,
 		0x90 => unk90: Vec4,
-		0xA0 => unka0: Mat4,
-		0xE0 => unke0: Mat4,
+		0xA0 => unka0: Vec4,
+		0xB0 => unkb0: Mat4,
+		0xF0 => unkf0: Mat4,
 	}
 }
 
@@ -832,6 +840,7 @@ extern_struct! {
 		0x00 => unk00: Vec4,
 		0x14 => unk14: f32,
 		0x18 => unk18: f32,
+		0x20 => unk20: Vec4,
 	}
 }
 
@@ -851,12 +860,6 @@ extern_struct! {
 		0x20 => unk20: Vec4,
 		0x30 => unk30: Vec4,
 		0x40 => unk40: Vec4,
-	}
-}
-
-extern_struct! {
-	struct SdsmBiasAndScaleTextures("sdsm_bias_and_scale_textures") {
-		0x00 => unk00: TextureView,
 	}
 }
 
@@ -1029,6 +1032,8 @@ extern_struct! {
 		0x50 => unk50: Vec4,
 		0x60 => unk60: Vec4,
 		0x70 => unk70: Vec4,
+		0x80 => unk80: TextureView,
+		0x88 => unk88: f32,
 	}
 }
 
@@ -1420,6 +1425,8 @@ extern_struct! {
 		0xF0 => unkf0: f32,
 		0xF4 => unkf4: f32,
 		0xF8 => unkf8: f32,
+		0xFC => unkfc: f32,
+		0x100 => unk100: Vec4,
 	}
 }
 
@@ -1512,7 +1519,10 @@ extern_struct! {
 		0x28 => unk28: UnorderedAccessView,
 		0x38 => unk38: UnorderedAccessView,
 		0x40 => unk40: UnorderedAccessView,
-		0x50 => unk50: Vec4,
+		0x50 => unk50: UnorderedAccessView,
+		0x58 => unk58: UnorderedAccessView,
+		0x60 => unk60: TextureView,
+		0x70 => unk70: Vec4,
 	}
 }
 
@@ -1526,3 +1536,172 @@ extern_struct! {
 	}
 }
 
+extern_struct! {
+	struct SpeedtreeDecoratorGroupCull("speedtree_decorator_group_cull") {
+		0x00 => unk00: TextureView,
+		0x08 => unk08: TextureView,
+		0x10 => unk10: UnorderedAccessView,
+		0x18 => unk18: f32,
+		0x1C => unk1c: f32,
+		0x20 => unk20: f32,
+		0x28 => unk28: TextureView,
+		0x30 => unk30: f32,
+		0x38 => unk38: TextureView,
+		0x40 => unk40: UnorderedAccessView,
+		0x48 => unk48: TextureView,
+		0x50 => unk50: UnorderedAccessView,
+		0x58 => unk58: f32,
+		0x5C => unk5c: f32,
+		0x60 => unk60: f32,
+		0x70 => unk70: Vec4,
+		0x80 => unk80: Vec4,
+		0x90 => unk90: Vec4,
+		0xA0 => unka0: Vec4,
+		0xB0 => unkb0: Vec4,
+		0xC0 => unkc0: Vec4,
+		0xD0 => unkd0: Vec4,
+		0xE0 => unke0: Vec4,
+		0xF0 => unkf0: Vec4,
+		0x100 => unk100: Vec4,
+		0x110 => unk110: Vec4,
+		0x120 => unk120: f32,
+	}
+}
+
+global_channels[0] used 9 times
+global_channels[7] used 70 times
+global_channels[8] used 249 times
+global_channels[9] used 45 times
+global_channels[10] used 168 times
+global_channels[15] used 22 times
+global_channels[20] used 12 times
+global_channels[21] used 12 times
+global_channels[22] used 152 times
+global_channels[24] used 25 times
+global_channels[25] used 12 times
+global_channels[26] used 12 times
+global_channels[27] used 100 times
+global_channels[28] used 72 times
+global_channels[29] used 24 times
+global_channels[30] used 24 times
+global_channels[31] used 158 times
+global_channels[32] used 158 times
+global_channels[33] used 30 times
+global_channels[34] used 30 times
+global_channels[35] used 30 times
+global_channels[36] used 30 times
+global_channels[37] used 123 times
+global_channels[39] used 9 times
+global_channels[42] used 16 times
+global_channels[43] used 9 times
+global_channels[45] used 22 times
+global_channels[52] used 45 times
+global_channels[53] used 11 times
+global_channels[54] used 33 times
+global_channels[55] used 12 times
+global_channels[56] used 114 times
+global_channels[57] used 2 times
+global_channels[58] used 8 times
+global_channels[59] used 42 times
+global_channels[60] used 47 times
+global_channels[61] used 6 times
+global_channels[62] used 2 times
+global_channels[63] used 2 times
+global_channels[64] used 2 times
+global_channels[65] used 3 times
+global_channels[67] used 8 times
+global_channels[68] used 17 times
+global_channels[69] used 3 times
+global_channels[70] used 3 times
+global_channels[71] used 8 times
+global_channels[74] used 23 times
+global_channels[76] used 24 times
+global_channels[84] used 234 times
+global_channels[85] used 221 times
+global_channels[86] used 242 times
+global_channels[87] used 4 times
+global_channels[100] used 236 times
+global_channels[102] used 62 times
+global_channels[104] used 4 times
+global_channels[113] used 34 times
+global_channels[114] used 142 times
+global_channels[115] used 63 times
+global_channels[116] used 214 times
+global_channels[117] used 230 times
+global_channels[118] used 111 times
+global_channels[119] used 157 times
+global_channels[120] used 84 times
+global_channels[121] used 127 times
+global_channels[122] used 48 times
+global_channels[124] used 191 times
+global_channels[125] used 11 times
+global_channels[128] used 236 times
+global_channels[129] used 236 times
+global_channels[130] used 60 times
+global_channels[131] used 42 times
+global_channels[132] used 8 times
+global_channels[133] used 131 times
+global_channels[134] used 131 times
+global_channels[135] used 4 times
+global_channels[136] used 8 times
+global_channels[137] used 8 times
+global_channels[138] used 16 times
+global_channels[139] used 24 times
+global_channels[140] used 141 times
+global_channels[141] used 135 times
+global_channels[142] used 22 times
+global_channels[143] used 16 times
+global_channels[144] used 9 times
+global_channels[170] used 95 times
+global_channels[171] used 20 times
+global_channels[174] used 4 times
+global_channels[177] used 24 times
+global_channels[178] used 4 times
+global_channels[179] used 4 times
+global_channels[180] used 2 times
+global_channels[181] used 2 times
+global_channels[182] used 232 times
+global_channels[183] used 16 times
+global_channels[185] used 223 times
+global_channels[186] used 12 times
+global_channels[187] used 12 times
+global_channels[188] used 6 times
+global_channels[189] used 6 times
+global_channels[190] used 6 times
+global_channels[196] used 24 times
+global_channels[201] used 10 times
+global_channels[202] used 91 times
+global_channels[204] used 2 times
+global_channels[205] used 2 times
+0x5e[0] used 2 times
+0x5e[2] used 14 times
+0x5e[3] used 219 times
+0x5e[4] used 10 times
+0x5e[6] used 8 times
+0x5e[7] used 171 times
+0x5e[8] used 9 times
+0x5e[13] used 214 times
+0x5e[15] used 9 times
+0x5e[16] used 2 times
+0x5e[19] used 202 times
+0x5e[20] used 54 times
+0x5e[21] used 48 times
+0x5e[22] used 71 times
+0x5e[24] used 56 times
+0x5e[26] used 5 times
+0x5e[27] used 5 times
+0x5e[28] used 36 times
+0x5e[29] used 35 times
+0x5e[30] used 36 times
+0x5e[31] used 36 times
+0x5e[32] used 36 times
+0x5e[33] used 25 times
+0x5e[34] used 25 times
+0x5e[35] used 25 times
+0x5e[36] used 35 times
+0x5e[37] used 14 times
+0x5e[44] used 9 times
+0x5e[45] used 68 times
+0x5e[46] used 20 times
+0x5e[51] used 71 times
+0x5e[52] used 6 times
